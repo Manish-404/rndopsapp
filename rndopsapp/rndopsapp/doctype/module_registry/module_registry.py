@@ -1174,6 +1174,11 @@ def get_task_registry(debug=0):
 
 	# Check if user has any of the allowed roles
 	has_allowed_role = any(role in RNDOPS_HISTORY_ROLES for role in user_roles)
+	# A delegated head profile may carry only head_approver_1, which is the
+	# approval role of a head and so opens the same registry.
+	ctx = acting()
+	if ctx and "head_approver_1" in ctx.roles:
+		has_allowed_role = True
 
 	if not has_allowed_role:
 		return {
