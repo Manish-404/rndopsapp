@@ -262,6 +262,10 @@ scheduler_events = {
 		"rndopsapp.rndopsapp.doctype.project_staff_extension.project_staff_extension.apply_pending_project_staff_extensions",
 	],
 	"cron": {
+		# Midnight: rebuild the cached history behind get_my_work, once a day
+		"0 0 * * *": [
+			"rndopsapp.rndopsapp.work_intelligence.refresh_snapshot"
+		],
 		# SCL January credit — Jan 1 at midnight (creates new-year record, credits 15 days)
 		"0 0 1 1 *": [
 			"rndopsapp.rndopsapp.tasks.scl_credit.credit_january_scl"
