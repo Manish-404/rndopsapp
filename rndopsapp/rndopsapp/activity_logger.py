@@ -18,6 +18,7 @@ TRACKED_DOCTYPES = {
     "Advance Settlement":           "Financial",
     "TA DA Settlement":             "Financial",
     "Reimbursement":                "Financial",
+    "Vendor Payment":               "Financial",
     "Loan Request":                 "Financial",
     "P 11 Form":                    "Financial",
     # Project

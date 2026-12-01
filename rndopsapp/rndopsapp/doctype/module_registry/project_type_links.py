@@ -97,6 +97,10 @@ DOCTYPE_PR_LINKS = {
 		"fallback": (PR_PROJECT_NO, "travel_project_number"),
 	},
 	"UC Request": {"primary": (PR_NAME, "project_id")},
+	"Vendor Payment": {
+		"primary": (PR_NAME, "project_name"),
+		"fallback": (PR_PROJECT_NO, "project_number"),
+	},
 
 	# Indirect Data-field-only DocTypes (field stores PR `project_no`)
 	"Direct Purchase": {"primary": (PR_PROJECT_NO, "project_no")},

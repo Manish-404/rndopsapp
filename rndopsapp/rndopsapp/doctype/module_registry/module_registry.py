@@ -3,6 +3,10 @@
 
 import frappe
 from frappe.model.document import Document
+from rndopsapp.rndopsapp.role_delegation.context import (
+	acting,
+	delegated_document_names,
+)
 
 
 class ModuleRegistry(Document):
@@ -558,6 +562,9 @@ def get_pending_application():
 	  Approval" for Reimbursement) until they pick the funding project/account
 	  head. Without this the designated PI has no inbox for them, since the
 	  Pending Task page is not shown to Permanent Employees.
+	- Project staff applications (same five doctypes) at "Pending PI Approval",
+	  matched by the owner's User.piheadmentor_user_id == current user, tagged
+	  "project_staff": 1.
 	- Cancellation Request, only where it waits on a named person ("Pending
 	  Other PI" / "Pending Mentor Approval"), scoped to
 	  the person recorded on the referenced document. The role stages (Head,
@@ -701,6 +708,47 @@ def get_pending_application():
 				records.append(r)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"get_pending_application: {dt} lookup failed")
+
+	# Project staff applications: the workflow sends a project-staff applicant's form
+	# to "Pending PI Approval", and the staff member leaves the project / account head
+	# for their PI to choose. The PI is the piheadmentor_user_id on the applicant's
+	# User record (pi_owner_emails above), so match on the owner rather than on any
+	# field the form had to fill in.
+	staff_owner_emails = (
+		frappe.get_all(
+			"Has Role",
+			filters={"parenttype": "User", "parent": ["in", pi_owner_emails], "role": "project staff"},
+			pluck="parent",
+		)
+		if pi_owner_emails
+		else []
+	)
+	if staff_owner_emails:
+		listed = {(r.get("doctype"), r.get("name")) for r in records}
+		for dt, (_pi_field, _state, name_field) in other_pi_sources.items():
+			try:
+				meta = frappe.get_meta(dt)
+				fields = ["name", "workflow_state", "modified", "owner", "docstatus", "creation"]
+				if meta.has_field(name_field):
+					fields.append(name_field)
+				rows = frappe.get_list(
+					dt,
+					filters={"owner": ["in", staff_owner_emails], "workflow_state": "Pending PI Approval"},
+					fields=fields,
+					order_by="modified desc",
+					limit_page_length=10000,
+					ignore_permissions=True,
+				)
+				for r in rows:
+					if (dt, r.get("name")) in listed:
+						continue
+					r["doctype"] = dt
+					r["pi"] = current_user
+					r["username"] = r.get(name_field) or r.get("owner")
+					r["project_staff"] = 1
+					records.append(r)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), f"get_pending_application: {dt} project staff lookup failed")
 
 	# Cancellation Request, named-person stages only. A cancellation waiting at
 	# "Pending Other PI" / "Pending Mentor Approval" belongs to the one person recorded on the referenced document; those
@@ -1030,7 +1078,9 @@ def get_categorized_task_registry(debug=0, page_name="pending-task"):
 	# A department head's registry covers every Project Registration under a
 	# department they head — applicant OR implementation department — not only the
 	# ones they personally acted on (same scope as get_head_dashboard_data).
-	if "Project Registration" in allowed:
+	# While acting, department scope applies only if the head role itself was delegated.
+	ctx = acting()
+	if "Project Registration" in allowed and (not ctx or "head_approver_1" in ctx.roles):
 		head_dept_ids = frappe.get_all(
 			"Department_prornd", filters={"dept_head": frappe.session.user}, pluck="name"
 		)
@@ -1105,6 +1155,8 @@ def get_task_registry(debug=0):
 	Endpoint: /api/method/rndopsapp.rndopsapp.doctype.module_registry.module_registry.get_task_registry
 
 	Returns all documents that were processed/moved/approved by the current user.
+	While acting under a role delegation the current user is the delegator; documents
+	acted on for them through a delegation are included too.
 	Only accessible by roles: staff, hos, dean, adornd, head of department.
 
 	Pass ?debug=1 to include per-doctype diagnostics (why each doctype was
@@ -1122,6 +1174,11 @@ def get_task_registry(debug=0):
 
 	# Check if user has any of the allowed roles
 	has_allowed_role = any(role in RNDOPS_HISTORY_ROLES for role in user_roles)
+	# A delegated head profile may carry only head_approver_1, which is the
+	# approval role of a head and so opens the same registry.
+	ctx = acting()
+	if ctx and "head_approver_1" in ctx.roles:
+		has_allowed_role = True
 
 	if not has_allowed_role:
 		return {
@@ -1302,6 +1359,16 @@ def get_task_registry(debug=0):
 			except Exception as e:
 				print(f"Workflow Comment query error for {dt_name}: {str(e)}")
 
+			# Method 5: documents acted on for this delegator (only while acting).
+			delegated_docs = []
+			delegated_names = delegated_document_names(dt_name)
+			if delegated_names:
+				delegated_docs = frappe.get_all(
+					dt_name,
+					filters={"name": ["in", delegated_names], "docstatus": ["<", 2]},
+					fields=fields_to_fetch,
+				)
+
 			# Combine and deduplicate
 			all_doc_names = set()
 			combined_docs = []
@@ -1322,6 +1389,11 @@ def get_task_registry(debug=0):
 					combined_docs.append(doc)
 
 			for doc in wf_comment_docs:
+				if doc.name not in all_doc_names:
+					all_doc_names.add(doc.name)
+					combined_docs.append(doc)
+
+			for doc in delegated_docs:
 				if doc.name not in all_doc_names:
 					all_doc_names.add(doc.name)
 					combined_docs.append(doc)

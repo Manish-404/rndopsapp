@@ -9,6 +9,7 @@
 
 import frappe
 from frappe.utils import cint, now_datetime
+from rndopsapp.rndopsapp.role_delegation.context import guarded_action
 
 # Some workflow states are entered only by automation — a Kafka consumer
 # writing workflow_state straight to the DB, never a Workflow Transition a
@@ -43,6 +44,9 @@ PUT_BACK_STATE_OVERRIDES = {
 }
 
 
+PUT_BACK_TAG = "[Put Back] "
+
+
 def _get_active_workflow(doctype):
 	workflows = frappe.get_all("Workflow", filters={"document_type": doctype, "is_active": 1}, pluck="name")
 	if not workflows:
@@ -60,6 +64,8 @@ PROJECT_NO_FIELDS = (
 	"igf_project_code",
 	"upfa_project_code",
 	"disbursal_project_number",
+	"ex_proj_no",  # Project Staff Extension
+	"applicant_prj_num",  # Project Staff Resignation
 )
 
 
@@ -161,6 +167,7 @@ def get_put_back_document_states(doctype, docname):
 
 
 @frappe.whitelist()
+@guarded_action(default_action="Put Back")
 def set_put_back_workflow_state(doctype, docname, state, username, comment=None):
 	"""
 	Forces workflow_state back to an earlier state. Writes straight to the
@@ -220,6 +227,18 @@ def set_put_back_workflow_state(doctype, docname, state, username, comment=None)
 			"reference_name": docname,
 			"content": f"[Put Back] {username}: {prev_state} → {state}{reason_text}",
 		}).insert(ignore_permissions=True)
+
+		# The comment list shows "Comment"-type entries (Workflow-type ones only appear in the
+		# Activity tab), so add the reason there too, tagged "[Put Back]" like the Fund Received
+		# put backs, instead of leaving the screen to post an untagged copy of the reason.
+		if comment:
+			frappe.get_doc({
+				"doctype": "Comment",
+				"comment_type": "Comment",
+				"reference_doctype": doctype,
+				"reference_name": docname,
+				"content": f"{PUT_BACK_TAG}{comment}",
+			}).insert(ignore_permissions=True)
 
 		if register:
 			owner = frappe.db.get_value(doctype, docname, "owner")
