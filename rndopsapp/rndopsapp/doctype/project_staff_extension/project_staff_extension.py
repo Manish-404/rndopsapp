@@ -188,13 +188,12 @@ class ProjectStaffExtension(Document):
 
 	def auto_create_tenure_record(self):
 		"""Called once, at the moment this extension reaches Approved. Locks in
-		the final new-term dates/salary on this doc immediately (so the applicant
-		and HR can see them right away), but only writes them onto the live
-		Project Staff Details record if the CURRENT term has actually ended.
-		If the current term is still running (e.g. the extension was filed and
-		approved within its application window, ahead of the term's actual end
-		date), the rollover is deferred to apply_pending_project_staff_extensions(),
-		a daily scheduled job that applies it the day the current term ends.
+		the final new-term dates/salary on this doc and appends the new term's row
+		to the Project Staff Details tenure table (table_ymed) straight away.
+		The parent's current-term fields (joining / completion date, basic) are
+		what the Salary Module reads, so they switch to the new term only once the
+		CURRENT term has ended: immediately if it already has, otherwise via
+		apply_pending_project_staff_extensions(), the daily scheduled job.
 		"""
 		from frappe.utils import getdate, today
 
@@ -233,14 +232,15 @@ class ProjectStaffExtension(Document):
 
 		current_term_end = getdate(self.ex_date_of_expiry) if self.ex_date_of_expiry else None
 		if current_term_end and getdate(today()) < current_term_end:
-			# Current term hasn't ended yet — do NOT touch Project Staff Details
-			# now. apply_pending_project_staff_extensions() will apply it on/after
-			# current_term_end.
+			# Current term still running: record the new term in the tenure table
+			# now, but leave the parent's current-term fields on the running term.
+			# apply_pending_project_staff_extensions() switches them once it ends.
+			self._append_tenure_row(new_joining_date, new_term_completion_date, new_basic_salary)
 			frappe.msgprint(
 				_(
-					"Extension approved. The current term runs until {0}, so the new "
-					"term ({1} to {2}) will be applied to the employee's record "
-					"automatically once the current term ends."
+					"Extension approved. The new term ({1} to {2}) has been added to the "
+					"employee's tenure details; the current term runs until {0}, after "
+					"which it becomes the employee's current term automatically."
 				).format(frappe.utils.formatdate(current_term_end), frappe.utils.formatdate(new_joining_date), frappe.utils.formatdate(new_term_completion_date)),
 				alert=True,
 				indicator="blue",
@@ -249,29 +249,34 @@ class ProjectStaffExtension(Document):
 
 		self._apply_tenure_to_project_staff_details(new_joining_date, new_term_completion_date, new_basic_salary)
 
-	def _apply_tenure_to_project_staff_details(self, new_joining_date, new_term_completion_date, new_basic_salary):
-		"""Writes the approved new-term dates/salary onto the linked Project
-		Staff Details record. Only call this once the current term has actually
-		ended — see auto_create_tenure_record() and
-		apply_pending_project_staff_extensions()."""
+	def _get_project_staff_details(self):
+		ps_details_name = frappe.db.get_value("Project Staff Details", {"ps_emp_id": self.ex_emp_id}, "name")
+		if not ps_details_name:
+			frappe.throw(_("No Project Staff Details record found for Employee Id {0}.").format(self.ex_emp_id))
+		return frappe.get_doc("Project Staff Details", ps_details_name)
+
+	def _append_tenure_row(self, new_joining_date, new_term_completion_date, new_basic_salary):
+		"""Appends the approved new term to the tenure table (table_ymed) — once.
+		Does not touch the parent's current-term fields."""
 		if self.tenure_row_created:
 			return
+		parent_doc = self._get_project_staff_details()
+		self._add_tenure_row(parent_doc, new_joining_date, new_term_completion_date, new_basic_salary)
+		parent_doc.flags.ignore_permissions = True
+		parent_doc.save()
+		self.db_set("tenure_row_created", 1)
 
-		ps_details_name = frappe.db.get_value("Project Staff Details", {"ps_emp_id": self.ex_emp_id}, "name")
-		parent_doc = frappe.get_doc("Project Staff Details", ps_details_name)
+	def _apply_tenure_to_project_staff_details(self, new_joining_date, new_term_completion_date, new_basic_salary):
+		"""Makes the approved new term the employee's current term: appends its
+		tenure row (if not already appended at approval) and switches the parent's
+		current-term fields to it. Only call this once the current term has
+		actually ended — see auto_create_tenure_record() and
+		apply_pending_project_staff_extensions()."""
+		parent_doc = self._get_project_staff_details()
+		if not self.tenure_row_created:
+			self._add_tenure_row(parent_doc, new_joining_date, new_term_completion_date, new_basic_salary)
 
-		# Update parent current basic salary & append new tenure row to child table (table_ymed)
 		parent_doc.ps_basic_salary = new_basic_salary
-		parent_doc.append("table_ymed", {
-			"pstd_joining_date": new_joining_date,
-			"pstd_term_completion_date": new_term_completion_date,
-			"pstd_basic_salary": new_basic_salary,
-			"pstd_increment": self.increment_by_staff or None,
-			"pstd_extension_sought": self.ex_period_staff or self.ex_period,
-			"pstd_pi_extension_sought": self.ex_period_pi,
-			"pstd_staff_extension_sought": self.ex_period_staff,
-			"pstd_scr_id": self.ex_scr_id or None,
-		})
 
 		# The parent doc's top-level joining/term-completion dates are what every
 		# other module (Salary Module included) reads directly — without this,
@@ -289,29 +294,52 @@ class ProjectStaffExtension(Document):
 		parent_doc.flags.ignore_permissions = True
 		parent_doc.save()
 
-		self.db_set("tenure_row_created", 1)
+		if not self.tenure_row_created:
+			self.db_set("tenure_row_created", 1)
+
+	def _add_tenure_row(self, parent_doc, new_joining_date, new_term_completion_date, new_basic_salary):
+		parent_doc.append("table_ymed", {
+			"pstd_joining_date": new_joining_date,
+			"pstd_term_completion_date": new_term_completion_date,
+			"pstd_basic_salary": new_basic_salary,
+			"pstd_increment": self.increment_by_staff or None,
+			"pstd_extension_sought": self.ex_period_staff or self.ex_period,
+			"pstd_pi_extension_sought": self.ex_period_pi,
+			"pstd_staff_extension_sought": self.ex_period_staff,
+			"pstd_scr_id": self.ex_scr_id or None,
+		})
 
 
 def apply_pending_project_staff_extensions():
-	"""Daily scheduled job. Finds Approved Project Staff Extensions whose
-	rollover onto Project Staff Details was deferred (because, at approval
-	time, the current term hadn't ended yet) and applies it now that the
-	current term's end date has arrived. This is what makes
-	auto_create_tenure_record()'s deferral actually take effect later instead
-	of leaving the extension stuck."""
-	from frappe.utils import today
+	"""Daily scheduled job. For Approved/Completed extensions whose current term
+	was still running at approval and has now ended, makes the new term the
+	employee's current term on Project Staff Details. Covers both extensions
+	whose tenure row was appended at approval (parent still on the old term)
+	and older ones approved before rows were appended up front (no row yet)."""
+	from frappe.utils import getdate, today
 
-	pending = frappe.get_all(
+	candidates = frappe.get_all(
 		"Project Staff Extension",
 		filters={
 			"workflow_state": ["in", ["Approved", "Completed"]],
-			"tenure_row_created": 0,
 			"ex_date_of_expiry": ["<=", today()],
 			"ex_final_new_joining_date": ["is", "set"],
 			"ex_final_new_completion_date": ["is", "set"],
 		},
-		pluck="name",
+		fields=["name", "ex_emp_id", "ex_date_of_expiry", "tenure_row_created"],
 	)
+	pending = []
+	for c in candidates:
+		if not c.tenure_row_created:
+			pending.append(c.name)
+			continue
+		# Row already appended: switch only while the parent still points at the
+		# term this extension followed (once switched, or corrected, it no longer does).
+		parent_end = frappe.db.get_value(
+			"Project Staff Details", {"ps_emp_id": c.ex_emp_id}, "ps_term_completion_date"
+		)
+		if parent_end and getdate(parent_end) == getdate(c.ex_date_of_expiry):
+			pending.append(c.name)
 
 	for name in pending:
 		try:
@@ -502,6 +530,21 @@ def update_applicant_tenures(docname, tenures):
 	rows_by_name = {t.name: t for t in (parent_doc.get("table_ymed") or [])}
 	changed_names = set()
 
+	# The row the parent's current-term fields mirror, found before any edit. Usually
+	# the latest row, but not while an approved extension's future term (appended at
+	# approval) is waiting for the current term to end.
+	def _same(a, b):
+		return bool(a) and bool(b) and getdate(a) == getdate(b)
+
+	current_row = next(
+		(
+			t for t in rows_by_name.values()
+			if _same(t.pstd_joining_date, parent_doc.ps_joining_date)
+			and _same(t.pstd_term_completion_date, parent_doc.ps_term_completion_date)
+		),
+		None,
+	)
+
 	for idx, upd in enumerate(updates, start=1):
 		row = rows_by_name.get(upd["name"])
 		if not row:
@@ -535,14 +578,15 @@ def update_applicant_tenures(docname, tenures):
 	if not changed_names:
 		return {"tenures": _serialize_tenures(parent_doc), "can_edit": True}
 
-	# The parent's top-level joining / term-completion dates mirror the LATEST
-	# tenure (auto_create_tenure_record keeps them in sync on approval, and the
-	# Salary Module reads them directly) — so sync them only when the edited row
-	# is the latest term. Edits to earlier terms touch only their own row.
-	latest_changed = bool(dated) and dated[-1].name in changed_names
+	# The parent's top-level joining / term-completion dates mirror the current
+	# term (the Salary Module reads them directly) — so sync them only when the
+	# edited row is that term. Edits to other terms touch only their own row.
+	if current_row is None and dated:
+		current_row = dated[-1]
+	latest_changed = current_row is not None and current_row.name in changed_names
 	if latest_changed:
-		parent_doc.ps_joining_date = dated[-1].pstd_joining_date
-		parent_doc.ps_term_completion_date = dated[-1].pstd_term_completion_date
+		parent_doc.ps_joining_date = current_row.pstd_joining_date
+		parent_doc.ps_term_completion_date = current_row.pstd_term_completion_date
 
 	parent_doc.flags.ignore_permissions = True
 	parent_doc.save()
@@ -550,8 +594,8 @@ def update_applicant_tenures(docname, tenures):
 	if latest_changed:
 		ext_doc.db_set(
 			{
-				"ex_doj": dated[-1].pstd_joining_date,
-				"ex_date_of_expiry": dated[-1].pstd_term_completion_date,
+				"ex_doj": current_row.pstd_joining_date,
+				"ex_date_of_expiry": current_row.pstd_term_completion_date,
 			},
 			update_modified=False,
 		)
@@ -873,6 +917,61 @@ def get_project_staff_extension_fields(doc_name=None):
 	}
 
 
+# Fields a reviewer fills on the submitted extension, by the stage that owns them.
+PI_STAGE_FIELDS = ("ex_period_pi", "increment_by_pi")
+STAFF_STAGE_FIELDS = (
+	"ex_period_staff", "increment_by_staff", "ex_scr_id",
+	"ex_final_new_joining_date", "ex_final_new_completion_date",
+)
+REVIEWER_DATE_FIELDS = ("ex_final_new_joining_date", "ex_final_new_completion_date")
+
+
+def _save_reviewer_fields(doc, data):
+	"""Writes the PI's / R&D Staff's inputs on a submitted extension. Each group is
+	written only at its own stage (PI fields at Pending PI Approval, staff fields at
+	Pending Staff Approval by R&D Staff); the form always sends both groups, so the
+	other group's values are ignored. Nothing is editable once approved — the new
+	tenure row has been built from these values by then."""
+	from frappe.utils import getdate
+
+	state = doc.workflow_state or ""
+	if state == "Pending PI Approval":
+		writable = PI_STAGE_FIELDS
+	elif state == "Pending Staff Approval" and _has_staff_stage_role():
+		writable = STAFF_STAGE_FIELDS
+	else:
+		frappe.throw(_("This extension cannot be edited at the '{0}' stage.").format(state))
+
+	values = {}
+	for field in writable:
+		if field not in data:
+			continue
+		value = data[field]
+		if isinstance(value, str):
+			value = value.strip()
+		# Blank dates are stored as NULL, never as an empty string.
+		if field in REVIEWER_DATE_FIELDS and not value:
+			value = None
+		values[field] = value
+
+	joining = values.get("ex_final_new_joining_date", doc.ex_final_new_joining_date)
+	completion = values.get("ex_final_new_completion_date", doc.ex_final_new_completion_date)
+	if joining and completion and getdate(completion) < getdate(joining):
+		frappe.throw(_("New Term End cannot be before New Term Start."))
+
+	if values:
+		doc.db_set(values)
+
+	# Keep the system-suggested dates for the staff-allowed period on the doc, so the
+	# form can tell a final date staff left as suggested from one they changed.
+	if writable is STAFF_STAGE_FIELDS and doc.ex_period_staff and doc.ex_emp_id:
+		preview = doc.compute_new_tenure_preview()
+		doc.db_set({
+			"ex_computed_new_joining_date": preview["new_joining_date"],
+			"ex_computed_new_completion_date": preview["new_completion_date"],
+		})
+
+
 @frappe.whitelist()
 def save_project_staff_extension(doc_data):
 	"""Saves or updates the Project Staff Extension data from the React form."""
@@ -887,14 +986,7 @@ def save_project_staff_extension(doc_data):
 			if doc.docstatus == 2:
 				frappe.throw(_("Cannot edit a cancelled document."))
 			elif doc.docstatus == 1:
-				allowed_fields = [
-					"ex_period_pi", "increment_by_pi",
-					"ex_period_staff", "increment_by_staff",
-					"ex_final_new_joining_date", "ex_final_new_completion_date"
-				]
-				for form_field in allowed_fields:
-					if form_field in data:
-						doc.db_set(form_field, data[form_field])
+				_save_reviewer_fields(doc, data)
 				frappe.db.commit()
 				return {"status": "success", "docname": doc.name}
 		else:
