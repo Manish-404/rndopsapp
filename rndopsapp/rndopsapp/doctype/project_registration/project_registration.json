@@ -111,6 +111,8 @@
   "has_co_pi",
   "co_investigator_table",
   "proposed_budget",
+  "section_break_twes",
+  "money_recieved",
   "budget_proposal_details_section",
   "proposed_budget_breakup",
   "section_break_zalt",
@@ -1349,13 +1351,25 @@
    "fieldtype": "Table",
    "label": "Upload Supporting Docs ( Project Proposal / Invitation Letter)",
    "options": "Project Files"
+  },
+  {
+   "fieldname": "section_break_twes",
+   "fieldtype": "Section Break",
+   "hidden": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "money_recieved",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Is money already recieved"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-09-29 15:34:12.324443",
+ "modified": "2026-12-01 17:07:36.058677",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "Project Registration",

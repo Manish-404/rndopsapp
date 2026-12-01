@@ -1,0 +1,279 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-11-16 14:16:35.621369",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_break_4bi3",
+  "amended_from",
+  "applicant_details_section",
+  "webmail_id",
+  "department",
+  "designation",
+  "bank_details_of_vendor_section",
+  "acc_holder_name",
+  "bank_name",
+  "bank_acc_number",
+  "ifsc_code",
+  "project_and_item_details_section",
+  "project_number",
+  "project_name",
+  "account_head",
+  "invoice_details_section",
+  "date",
+  "invoice_bill_no",
+  "name_of_vendor",
+  "gst_no",
+  "table_icoa",
+  "total_amt",
+  "committee_members_3_minimum_section",
+  "committee_members",
+  "section_break_eovi",
+  "upload_approval_for_the_procurement_upload_pdf",
+  "declarations",
+  "dec1",
+  "dec2",
+  "dec3",
+  "dec4"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_4bi3",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Vendor Payment",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "applicant_details_section",
+   "fieldtype": "Section Break",
+   "label": "Applicant Details"
+  },
+  {
+   "fieldname": "webmail_id",
+   "fieldtype": "Data",
+   "label": "Webmail Id"
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Data",
+   "label": "Department"
+  },
+  {
+   "fieldname": "designation",
+   "fieldtype": "Data",
+   "label": "Designation"
+  },
+  {
+   "fieldname": "bank_details_of_vendor_section",
+   "fieldtype": "Section Break",
+   "label": "Bank Details of Vendor"
+  },
+  {
+   "fieldname": "acc_holder_name",
+   "fieldtype": "Data",
+   "label": "Account Holder Name"
+  },
+  {
+   "fieldname": "bank_name",
+   "fieldtype": "Data",
+   "label": "Bank Name"
+  },
+  {
+   "fieldname": "bank_acc_number",
+   "fieldtype": "Data",
+   "label": "Bank Account Number"
+  },
+  {
+   "fieldname": "ifsc_code",
+   "fieldtype": "Data",
+   "label": "IFSC Code"
+  },
+  {
+   "fieldname": "project_and_item_details_section",
+   "fieldtype": "Section Break",
+   "label": "Project and Item Details"
+  },
+  {
+   "fieldname": "project_number",
+   "fieldtype": "Data",
+   "label": "Project Number"
+  },
+  {
+   "fieldname": "project_name",
+   "fieldtype": "Data",
+   "label": "Project Name"
+  },
+  {
+   "fieldname": "account_head",
+   "fieldtype": "Data",
+   "label": "Account Head"
+  },
+  {
+   "fieldname": "table_icoa",
+   "fieldtype": "Table",
+   "label": "Particulars / Services ",
+   "options": "Particulars of Items VP"
+  },
+  {
+   "fieldname": "declarations",
+   "fieldtype": "Section Break",
+   "label": "Declarations"
+  },
+  {
+   "default": "0",
+   "fieldname": "dec1",
+   "fieldtype": "Check",
+   "label": "None of the Items are purchased / services rendered are approved by competent authority"
+  },
+  {
+   "default": "0",
+   "fieldname": "dec2",
+   "fieldtype": "Check",
+   "label": "The Items purchased/ services rendered were approved by the funding agency"
+  },
+  {
+   "default": "0",
+   "fieldname": "dec3",
+   "fieldtype": "Check",
+   "label": "I am personally satisfied with goods purchased/ services rendered"
+  },
+  {
+   "default": "0",
+   "fieldname": "dec4",
+   "fieldtype": "Check",
+   "label": "I stock entered the items and entered the stock entry details on the reverse side of the cash memo/ money receipt with my signature"
+  },
+  {
+   "fieldname": "invoice_details_section",
+   "fieldtype": "Section Break",
+   "label": "Invoice Details"
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "label": "Date"
+  },
+  {
+   "fieldname": "invoice_bill_no",
+   "fieldtype": "Data",
+   "label": "Invoice / Bill No."
+  },
+  {
+   "fieldname": "name_of_vendor",
+   "fieldtype": "Data",
+   "label": "Name of Vendor"
+  },
+  {
+   "fieldname": "gst_no",
+   "fieldtype": "Data",
+   "label": "GST No."
+  },
+  {
+   "fieldname": "committee_members_3_minimum_section",
+   "fieldtype": "Section Break",
+   "label": "Committee Members (3 Minimum)"
+  },
+  {
+   "fieldname": "section_break_eovi",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "upload_approval_for_the_procurement_upload_pdf",
+   "fieldtype": "Attach",
+   "label": "Upload Approval for the procurement (upload PDF)"
+  },
+  {
+   "fieldname": "committee_members",
+   "fieldtype": "Table",
+   "options": "committee_members_VP"
+  },
+  {
+   "fieldname": "total_amt",
+   "fieldtype": "Data",
+   "label": "Total Amount"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-11-27 17:09:21.982873",
+ "modified_by": "Administrator",
+ "module": "Rndopsapp",
+ "name": "Vendor Payment",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "if_owner": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Permanent Employee",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "staff, RnD",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Hos, RnD (Head of Section, RnD)",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Dean, RnD",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

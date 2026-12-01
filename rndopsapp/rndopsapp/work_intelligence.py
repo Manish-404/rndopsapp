@@ -61,6 +61,9 @@ MAX_PAGE_SIZE = 100
 
 # "Usually works on" in get_my_work_modules.
 USUAL_TIERS = ("primary", "secondary")
+# New forms listed in every staff user's modules (when their role has a step on the form)
+# until staff build up history on them; remove a form once it is handled regularly.
+ALWAYS_LISTED = ("Vendor Payment",)
 
 # Shown with a record when the form has the field.
 DETAIL_FIELDS = ("project_no", "project_number", "project_title", "project_name", "applicant_name")
@@ -151,7 +154,7 @@ def get_my_work_modules(include_all=0, user=None):
 
 	modules = []
 	for item in _sorted_profiles(profile):
-		if cint(include_all) or item["tier"] in USUAL_TIERS:
+		if cint(include_all) or item["tier"] in USUAL_TIERS or item["form"] in ALWAYS_LISTED:
 			entry = dict(item)
 			entry["module_name"] = entry.pop("form")
 			modules.append(entry)
