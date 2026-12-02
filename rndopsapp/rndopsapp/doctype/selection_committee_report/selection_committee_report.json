@@ -1,6 +1,7 @@
 {
  "actions": [],
  "allow_rename": 1,
+ "autoname": "format: S{YY}{MM}{DD}{####}",
  "creation": "2026-03-27 16:26:28.960121",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -200,10 +201,11 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-15 17:19:20.653472",
+ "modified": "2026-12-02 17:08:37.228639",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "Selection Committee Report",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {
