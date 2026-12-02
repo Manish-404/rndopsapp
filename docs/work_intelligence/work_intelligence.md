@@ -6,14 +6,16 @@ The endpoints show an R&D staff user their pending and completed records, groupe
 by the forms that user actually works on. No person or form is listed in code.
 
 - Read-only: ERP records are never changed.
-- Roles decide what a user may see. Tiers only group and sort.
+- Roles decide what a user may see. Tiers sort records, and the pending list
+  shows only the usual tiers unless others are asked for.
 - The existing Task Registry is unchanged.
 
 ## 1. API
 
 Base path: `/api/method/rndopsapp.rndopsapp.work_intelligence.`
 
-Both endpoints need a logged-in user with `staff, RnD` or an `RnD ...` role.
+All endpoints need a logged-in user with `staff, RnD` or an `RnD ...` role
+(`get_staff_modules` also allows System Managers).
 Frappe wraps every response in `message`.
 
 ### 1.1 `get_my_work`: documents to list
@@ -27,7 +29,7 @@ GET get_my_work?status=pending&page=1&page_size=50
 | `status` | `pending`, `completed`, `all` | `pending` |
 | `page` | starts at 1 | 1 |
 | `page_size` | 1 to 100 | 50 |
-| `tier` | `primary`, `secondary`, `occasional`, `unclaimed`, `eligible` | all |
+| `tier` | `primary`, `secondary`, `occasional`, `unclaimed`, `eligible`; several separated by commas; or `all` | pending: `primary,secondary` (all tiers if `form` is given); completed: all |
 | `form` | a form name | all |
 | `days` | completed only: acted on in the last N days; `0` means all | 365 |
 | `user` | another user's work; System Manager only | logged-in user |
@@ -46,14 +48,15 @@ Response (values are examples):
        "first_activity": "2026-05-06 11:00:00", "last_activity": "2026-11-06 16:00:00"}
     ],
     "pending": {
-      "total_count": 893,
+      "total_count": 94,
       "page": 1,
       "page_size": 50,
-      "total_pages": 18,
+      "total_pages": 2,
       "has_next": true,
+      "tiers": ["primary", "secondary"],
       "counts_by_tier": {"primary": 94, "secondary": 0, "occasional": 492,
                          "unclaimed": 46, "eligible": 261},
-      "counts_by_queue": {"action_needed": 280, "follow_up": 613},
+      "counts_by_queue": {"action_needed": 94, "follow_up": 0},
       "records": [
         {
           "form": "Selection Committee Report",
@@ -80,6 +83,20 @@ Response (values are examples):
 `status=completed` returns a `completed` block with the same paging fields and
 `days`. Its records have `last_action_by_user` and no `queue` or `actions`.
 With `status=all`, `page` applies to both blocks.
+
+#### Default list and other work
+
+Without `tier` or `form`, pending lists only the user's `primary` and
+`secondary` records. `total_count` and `counts_by_queue` describe the listed
+records; `counts_by_tier` covers every tier. Offer the rest separately, for
+example as an "Other work I can act on" tab:
+
+```
+GET get_my_work?tier=occasional,unclaimed,eligible
+```
+
+A user with no primary or secondary form gets an empty default list, so show that
+tab in this case too. Completed lists everything the user handled.
 
 #### Record fields
 
@@ -151,12 +168,58 @@ secondary tiers. `include_all=1` adds the others. `user` works as above.
 
 A user with little history can get an empty list.
 
+### 1.3 `get_staff_modules`: who deals with what
+
+```
+GET get_staff_modules
+GET get_staff_modules?module=Reimbursement
+```
+
+| Parameter | Values | Default |
+|---|---|---|
+| `module` | a form name: only that module and its staff | all |
+| `include_all` | `1` also lists forms handled only occasionally | 0 |
+
+Lists every enabled R&D staff user, with the modules they have handled as
+primary or secondary, and the same data grouped by module. A user with no such
+module appears with empty lists (left out when `module` is given). Role
+permission alone never lists a module. Not paged. It reads only the cached
+history, so it reflects the last midnight refresh.
+
+```json
+{
+  "message": {
+    "status": "success",
+    "history_updated_at": "2026-11-30 10:46:03",
+    "total_count": 1,
+    "staff": [
+      {"name": "Staff Name", "email": "staff@example.com",
+       "module_names": ["Reimbursement"],
+       "modules": [
+         {"module_name": "Reimbursement", "category": "Financial", "tier": "primary",
+          "applications": 244, "user_share": 0.922, "form_share": 0.895,
+          "confidence": 0.98, "first_activity": "2025-12-18 15:05:34",
+          "last_activity": "2026-11-18 17:24:05"}
+       ]}
+    ],
+    "modules": [
+      {"module_name": "Reimbursement", "category": "Financial", "total_staff": 1,
+       "staff": [
+         {"name": "Staff Name", "email": "staff@example.com", "tier": "primary",
+          "applications": 244, "form_share": 0.895,
+          "last_activity": "2026-11-18 17:24:05"}
+       ]}
+    ]
+  }
+}
+```
+
 ### Errors
 
 | Case | Result |
 |---|---|
 | Not logged in, no R&D staff role, or another user's work without System Manager | HTTP 403 |
-| Unknown `status`, `tier`, `form` or user | validation error (HTTP 417) |
+| Unknown `status`, `tier`, `form`, `module` or user | validation error (HTTP 417) |
 
 ## 2. How it works
 
@@ -185,8 +248,8 @@ Each handled record has a weight that halves every 60 days. For a user and a for
 | Tier | Rule |
 |---|---|
 | `primary` | at least 3 records, and `user_share` ≥ 0.10 or `form_share` ≥ 0.15 |
-| `secondary` | at least 3 records, below both shares |
-| `occasional` | 1 or 2 records |
+| `secondary` | at least 3 records, below both primary shares, and `user_share` ≥ 0.02 |
+| `occasional` | any other handled form: 1 or 2 records, or a very small share |
 | `eligible` | the role allows it, never handled |
 | `unclaimed` | replaces `occasional` and `eligible` when no primary user of the form has had any activity in 14 days, or the form has no primary user |
 
@@ -219,7 +282,7 @@ After adding a workflow:
    `bench --site <site> execute rndopsapp.rndopsapp.work_intelligence.refresh_snapshot`
 
 Otherwise it appears in tiers after the next midnight refresh. Pending records show
-immediately.
+immediately under `tier=all` or the other tiers.
 
 ## 3. Implementation
 
@@ -231,7 +294,7 @@ immediately.
 
 | Function | Does |
 |---|---|
-| `get_my_work`, `get_my_work_modules` | endpoints |
+| `get_my_work`, `get_my_work_modules`, `get_staff_modules` | endpoints |
 | `_resolve_user`, `_staff_roles` | access checks |
 | `_active_workflows`, `_role_steps` | forms and the steps the roles allow |
 | `_activity` | history, grouped in the database |
@@ -276,6 +339,7 @@ Costs that still grow:
 | 95th percentile | 414 ms | 31 ms |
 | Slowest | 980 ms | 301 ms |
 
+Measured before the default list was narrowed to the usual tiers.
 Timings are direct function calls, not HTTP, over every page for all users. The
 snapshot built in 0.2 s. Results matched the earlier version record for record.
 It has **not** been load-tested with a larger data set.
@@ -307,6 +371,8 @@ in the site's time zone. A rebuild queued after a missed run needs a worker on t
 ## 5. Limits
 
 - Tiers describe who usually handles a form. They do not assign records.
+- A form new to a user stays out of their default list until they have handled
+  enough of it to make it secondary or primary.
 - Forms without a title field list the record ID as the title.
 - With role delegation, delegable roles exclude R&D staff roles, so these
   endpoints are not for use while switched to a delegated profile.
