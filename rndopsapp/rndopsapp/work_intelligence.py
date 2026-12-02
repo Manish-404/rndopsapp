@@ -5,10 +5,12 @@ actually does.
 Endpoints (/api/method/rndopsapp.rndopsapp.work_intelligence.<name>):
 	get_my_work          paged pending and completed records
 	get_my_work_modules  metadata only: the modules the user usually works on
+	get_staff_modules    every R&D staff member and the modules they deal with
 
 No form or person is listed here. Forms come from the active workflows, and each
-user's tier for a form comes from their own workflow history. Tiers only group
-and sort records; who may see a form is decided by roles.
+user's tier for a form comes from their own workflow history. Roles decide who
+may see a form. Tiers sort records, and the pending list shows only the user's
+usual tiers unless others are asked for.
 
 Pages are cut in the database, and the history snapshot is rebuilt once a day at
 midnight, so a request does not read every record. The indexes this relies on
@@ -35,6 +37,7 @@ TIERS = ("primary", "secondary", "occasional", "unclaimed", "eligible")
 
 HALF_LIFE_DAYS = 60  # an application's weight halves every this many days
 MIN_APPLICATIONS = 3  # needed for primary or secondary
+SECONDARY_USER_SHARE = 0.02  # secondary also needs this share of the user's work
 PRIMARY_USER_SHARE = 0.10  # share of this user's work
 PRIMARY_FORM_SHARE = 0.15  # share of this form's work
 AWAY_AFTER_DAYS = 14  # no recorded activity for this long counts as away
@@ -44,7 +47,7 @@ AWAY_AFTER_DAYS = 14  # no recorded activity for this long counts as away
 FOLLOW_UP_EXIT_RATE = 0.20
 FOLLOW_UP_MIN_RECORDS = 10
 
-CACHE_KEY = "rndops_work_intelligence_v2"
+CACHE_KEY = "rndops_work_intelligence_v3"
 # The snapshot is rebuilt at midnight. A copy older than this means that run was
 # missed, so a request asks for a background rebuild.
 REFRESH_AFTER_SECONDS = 25 * 3600
@@ -59,7 +62,7 @@ QUEUES = ("action_needed", "follow_up")
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
 
-# "Usually works on" in get_my_work_modules.
+# "Usually works on": the default pending list and get_my_work_modules.
 USUAL_TIERS = ("primary", "secondary")
 # New forms listed in every staff user's modules (when their role has a step on the form)
 # until staff build up history on them; remove a form once it is handled regularly.
@@ -98,8 +101,9 @@ def get_my_work(
 ):
 	"""
 	status : "pending", "completed" or "all"
-	tier   : only records of this tier (primary, secondary, occasional,
-	         unclaimed, eligible)
+	tier   : primary, secondary, occasional, unclaimed or eligible, several
+	         separated by commas, or "all". When omitted, pending shows primary
+	         and secondary (every tier if form is given) and completed shows all.
 	form   : only records of this form
 	page   : page number, starting at 1
 	page_size : records per page (default 50, maximum 100)
@@ -108,15 +112,14 @@ def get_my_work(
 	user   : another user's work (System Manager only)
 
 	"pending" and "completed" each return one page of records with total_count,
-	total_pages, has_next and the counts per tier for all matching records.
+	total_pages and has_next. counts_by_tier covers every tier, including
+	those not listed, so the other work can be offered separately.
 	"""
 	user = _resolve_user(user)
 	status = (status or "pending").strip().lower()
 	if status not in ("pending", "completed", "all"):
 		frappe.throw("status must be pending, completed or all")
-	tier = (tier or "").strip().lower() or None
-	if tier and tier not in TIERS:
-		frappe.throw("tier must be one of: " + ", ".join(TIERS))
+	tiers = _parse_tiers(tier)
 	page = max(cint(page), 1)
 	page_size = min(cint(page_size) if cint(page_size) > 0 else DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
 
@@ -131,11 +134,13 @@ def get_my_work(
 		"forms": _sorted_profiles(profile),
 	}
 	if status in ("pending", "all"):
-		response["pending"] = _pending_page(user, steps, workflows, snapshot, profile, tier, form, page, page_size)
+		# Asking for a form by name shows it whatever its tier.
+		shown = tiers or (TIERS if form else USUAL_TIERS)
+		response["pending"] = _pending_page(user, steps, workflows, snapshot, profile, shown, form, page, page_size)
 	if status in ("completed", "all"):
 		days = HISTORY_DAYS if days in (None, "") else max(cint(days), 0)
 		response["completed"] = _completed_page(
-			user, workflows, snapshot, profile, tier, form, days, page, page_size
+			user, workflows, snapshot, profile, tiers or TIERS, form, days, page, page_size
 		)
 	return response
 
@@ -169,6 +174,82 @@ def get_my_work_modules(include_all=0, user=None):
 	}
 
 
+@frappe.whitelist()
+def get_staff_modules(module=None, include_all=0):
+	"""
+	Every enabled R&D staff user with name, email and the modules they process,
+	and the same grouped by module. For R&D staff and System Managers.
+
+	module      : only this module and the staff dealing with it
+	include_all : 1 also counts forms a user handled only occasionally; by
+	              default only primary and secondary ones are listed
+	"""
+	current = frappe.session.user
+	if current != "Administrator" and not any(
+		_is_staff_role(r) or r == "System Manager" for r in frappe.get_roles(current)
+	):
+		frappe.throw("This is available only to R&D staff.", frappe.PermissionError)
+
+	workflows = _active_workflows()
+	module = (module or "").strip() or None
+	if module and module not in workflows:
+		frappe.throw(f"Unknown module '{module}'")
+	snapshot = _snapshot()
+
+	# Only forms a user has actually handled, never what their roles merely allow.
+	handled = defaultdict(list)
+	for user, form in snapshot["activity"]:
+		if form in workflows and (not module or form == module):
+			item = _form_profile(user, form, snapshot)
+			if cint(include_all) or item["tier"] in USUAL_TIERS:
+				handled[user].append(item)
+
+	users = _staff_users()
+	staff = []
+	dealing = defaultdict(list)
+	if users:
+		for row in frappe.get_all("User", filters={"name": ["in", users]}, fields=["name", "full_name", "email"]):
+			items = _sorted_profiles({i["form"]: i for i in handled.get(row.name, [])})
+			if module and not items:
+				continue
+			person = {
+				"name": " ".join((row.full_name or row.name).split()),
+				"email": row.email or row.name,
+			}
+			for item in items:
+				dealing[item["form"]].append(
+					dict(person, **{k: item[k] for k in ("tier", "applications", "form_share", "last_activity")})
+				)
+			staff.append(
+				dict(
+					person,
+					module_names=[i["form"] for i in items],
+					modules=[dict({k: v for k, v in i.items() if k != "form"}, module_name=i["form"]) for i in items],
+				)
+			)
+	staff.sort(key=lambda s: (s["name"].lower(), s["email"]))
+
+	modules = [
+		{
+			"module_name": form,
+			"category": _category(form),
+			"total_staff": len(people),
+			"staff": sorted(
+				people, key=lambda s: (TIERS.index(s["tier"]), -s["applications"], s["name"].lower())
+			),
+		}
+		for form, people in sorted(dealing.items())
+	]
+
+	return {
+		"status": "success",
+		"history_updated_at": snapshot["generated_at"],
+		"total_count": len(staff),
+		"staff": staff,
+		"modules": modules,
+	}
+
+
 # ── Access ────────────────────────────────────────────────────────────────
 
 
@@ -194,6 +275,18 @@ def _resolve_user(user):
 		if not frappe.db.exists("User", user):
 			frappe.throw(f"User '{user}' not found")
 	return user
+
+
+def _parse_tiers(value):
+	"""The tiers asked for, or None when the caller did not choose."""
+	wanted = {part.strip() for part in (value or "").lower().split(",") if part.strip()}
+	if not wanted:
+		return None
+	if wanted == {"all"}:
+		return TIERS
+	if wanted - set(TIERS):
+		frappe.throw("tier must be all, or any of: " + ", ".join(TIERS))
+	return tuple(t for t in TIERS if t in wanted)
 
 
 def _user_context(user):
@@ -376,7 +469,9 @@ def _base_tier(item):
 		return "occasional"
 	if item["user_share"] >= PRIMARY_USER_SHARE or item["form_share"] >= PRIMARY_FORM_SHARE:
 		return "primary"
-	return "secondary"
+	if item["user_share"] >= SECONDARY_USER_SHARE:
+		return "secondary"
+	return "occasional"
 
 
 def _follow_up_states(workflows, since):
@@ -465,7 +560,7 @@ def _chunks(values):
 		yield values[start : start + CHUNK]
 
 
-def _page_info(total, page, page_size, tier_counts, records):
+def _page_info(total, page, page_size, tiers, tier_counts, records):
 	total_pages = (total + page_size - 1) // page_size
 	return {
 		"total_count": total,
@@ -473,6 +568,7 @@ def _page_info(total, page, page_size, tier_counts, records):
 		"page_size": page_size,
 		"total_pages": total_pages,
 		"has_next": page < total_pages,
+		"tiers": list(tiers),
 		"counts_by_tier": tier_counts,
 		"records": records,
 	}
@@ -532,7 +628,7 @@ def _records_for(keys, workflows):
 # Pending ─
 
 
-def _pending_parts(user, steps, workflows, snapshot, profile, only_tier, only_form):
+def _pending_parts(user, steps, workflows, snapshot, profile, only_form):
 	"""
 	One part per (form, state) the user can act on, with the SQL condition that
 	selects its records.
@@ -540,7 +636,7 @@ def _pending_parts(user, steps, workflows, snapshot, profile, only_tier, only_fo
 	parts = []
 	for form, states in steps.items():
 		tier = profile[form]["tier"]
-		if (only_form and form != only_form) or (only_tier and tier != only_tier):
+		if only_form and form != only_form:
 			continue
 		field = workflows[form]["state_field"]
 		for state, transitions in states.items():
@@ -600,13 +696,13 @@ def _can_act(user, form, row, transitions):
 	return False
 
 
-def _pending_page(user, steps, workflows, snapshot, profile, only_tier, only_form, page, page_size):
+def _pending_page(user, steps, workflows, snapshot, profile, tiers, only_form, page, page_size):
 	"""
 	Order: tier, then action needed before follow-up, then longest waiting. Tier
 	and queue are the same for a whole (form, state), so the records are counted
 	per group and only the groups that reach into this page are read.
 	"""
-	parts = _pending_parts(user, steps, workflows, snapshot, profile, only_tier, only_form)
+	parts = _pending_parts(user, steps, workflows, snapshot, profile, only_form)
 	counts = []
 	if parts:
 		query = " union all ".join(
@@ -620,6 +716,8 @@ def _pending_page(user, steps, workflows, snapshot, profile, only_tier, only_for
 	groups = defaultdict(list)
 	for part, count in zip(parts, counts):
 		tier_counts[part["tier"]] += count
+		if part["tier"] not in tiers:
+			continue
 		queue_counts[part["queue"]] += count
 		if count:
 			groups[TIERS.index(part["tier"]), QUEUES.index(part["queue"])].append((part, count))
@@ -663,7 +761,7 @@ def _pending_page(user, steps, workflows, snapshot, profile, only_tier, only_for
 			}
 		)
 
-	info = _page_info(sum(counts), page, page_size, tier_counts, records)
+	info = _page_info(sum(tier_counts[t] for t in tiers), page, page_size, tiers, tier_counts, records)
 	info["counts_by_queue"] = queue_counts
 	return info
 
@@ -671,7 +769,7 @@ def _pending_page(user, steps, workflows, snapshot, profile, only_tier, only_for
 # Completed ─
 
 
-def _completed_page(user, workflows, snapshot, profile, only_tier, only_form, days, page, page_size):
+def _completed_page(user, workflows, snapshot, profile, tiers, only_form, days, page, page_size):
 	"""Records the user moved through a step, newest first."""
 	forms = [only_form] if only_form else list(workflows)
 	forms = [f for f in forms if f in workflows]
@@ -685,18 +783,15 @@ def _completed_page(user, workflows, snapshot, profile, only_tier, only_form, da
 		# Work older than the snapshot window can be on a form with no tier yet.
 		if form not in profile:
 			profile[form] = _form_profile(user, form, snapshot)
-		if only_tier and profile[form]["tier"] != only_tier:
-			continue
 		# Drop deleted and cancelled records. Only names are read here.
 		for chunk in _chunks(list(documents)):
 			for name in frappe.get_all(form, filters={"name": ["in", chunk], "docstatus": ["<", 2]}, pluck="name"):
 				if str(name) in documents:
 					rows.append((documents[str(name)], form, str(name)))
-	rows.sort(reverse=True)
-
 	tier_counts = {name: 0 for name in TIERS}
 	for _when, form, _name in rows:
 		tier_counts[profile[form]["tier"]] += 1
+	rows = sorted((row for row in rows if profile[row[1]]["tier"] in tiers), reverse=True)
 
 	start = (page - 1) * page_size
 	selected = rows[start : start + page_size]
@@ -711,6 +806,6 @@ def _completed_page(user, workflows, snapshot, profile, only_tier, only_form, da
 			}
 		)
 
-	info = _page_info(len(rows), page, page_size, tier_counts, records)
+	info = _page_info(len(rows), page, page_size, tiers, tier_counts, records)
 	info["days"] = days
 	return info
