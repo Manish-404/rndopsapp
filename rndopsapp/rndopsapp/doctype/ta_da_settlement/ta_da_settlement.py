@@ -31,6 +31,92 @@ def can_edit_office_use_fields():
 	)
 
 
+def settlement_pi(doc):
+	"""
+	The PI who acts on a settlement at "Pending PI Approval" (project staff and
+	Student applicants): the piheadmentor_user_id on the applicant's User record,
+	else the PI of the project the linked Travel was charged to, else that
+	Travel's Other PI. `doc` may be a document or a get_list row carrying
+	webmail_id, owner and ta_da_travel_application. Lower-cased; "" if unknown.
+	"""
+	applicant = doc.get("webmail_id") or doc.get("owner")
+	pi = frappe.db.get_value("User", applicant, "piheadmentor_user_id") if applicant else None
+	travel_name = doc.get("ta_da_travel_application")
+	if not pi and travel_name:
+		travel = frappe.db.get_value(
+			"Travel", travel_name, ["travel_project_title", "travel_other_pi_id"], as_dict=True
+		)
+		if travel:
+			pi = (
+				travel.travel_project_title
+				and frappe.db.get_value("Project Registration", travel.travel_project_title, "pi_webmail")
+			) or travel.travel_other_pi_id
+	return (pi or "").strip().lower()
+
+
+def _is_settlement_pi_blocked(doc, current_state):
+	"""True when the state waits on the applicant's PI and the session user is not them."""
+	if current_state != "Pending PI Approval" or "System Manager" in frappe.get_roles():
+		return False
+	return settlement_pi(doc) != (frappe.session.user or "").lower()
+
+
+def _sync_settlement_pi_assignment(doc, current_state, next_state):
+	"""
+	Assign the settlement to the applicant's PI while it waits at "Pending PI
+	Approval" (notified, and listed in their ToDo), and release it once they act.
+	A convenience like Travel's Other-PI assignment — never blocks the action.
+	"""
+	pi = settlement_pi(doc)
+	if not pi:
+		return
+	try:
+		from frappe.desk.form.assign_to import add as assign_add, remove as assign_remove
+
+		if next_state == "Pending PI Approval" and current_state != next_state:
+			if not frappe.db.exists(
+				"ToDo",
+				{"reference_type": "TA DA Settlement", "reference_name": doc.name, "allocated_to": pi, "status": "Open"},
+			):
+				assign_add({
+					"assign_to": [pi],
+					"doctype": "TA DA Settlement",
+					"name": doc.name,
+					"description": _("TA/DA settlement from {0} awaiting your approval.").format(
+						doc.get("ta_da_name") or doc.get("webmail_id") or doc.owner
+					),
+					"notify": 1,
+				})
+		elif current_state == "Pending PI Approval" and next_state != current_state:
+			assign_remove("TA DA Settlement", doc.name, pi)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "TA DA Settlement PI assignment failed")
+
+
+def _transition_condition_matches(condition, doc):
+	"""
+	Evaluate a workflow transition condition. applicant_category is stored as
+	"CODE - Name" (e.g. "PS - Project Staff") while the conditions list the code or
+	the name, so the condition is tried against each form of it.
+	"""
+	if not (condition or "").strip():
+		return True
+	from frappe.model.workflow import get_workflow_safe_globals
+
+	category = (doc.get("applicant_category") or "").strip()
+	variants = dict.fromkeys([category, category.split(" - ", 1)[0].strip(), category.split(" - ", 1)[-1].strip()])
+	for variant in variants:
+		values = doc.as_dict()
+		values["applicant_category"] = variant
+		try:
+			if frappe.safe_eval(condition, get_workflow_safe_globals(), {"doc": values}):
+				return True
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "TA DA Settlement transition condition failed")
+			return False
+	return False
+
+
 def _coerce_scalar_field_value(fieldname, value):
 	"""
 	Guard against a Select/Autocomplete field on the form sending the whole
@@ -602,6 +688,10 @@ def get_ta_da_settlement_workflow_actions(docname):
 	if not workflow_name:
 		return []
 
+	# Only the applicant's PI acts at "Pending PI Approval", not every Permanent Employee.
+	if _is_settlement_pi_blocked(doc, current_state):
+		return []
+
 	workflow = frappe.get_doc("Workflow", workflow_name)
 	allowed_actions = []
 
@@ -725,21 +815,33 @@ def perform_ta_da_settlement_action(docname, action):
 		# Get current user roles
 		user_roles = frappe.get_roles(frappe.session.user)
 
+		candidates = []
 		for t in workflow.transitions:
 			if t.state == current_state and t.action == action:
 				# Check if user has permission for this specific transition
 				allowed_roles = t.get("allowed") or []
 				if isinstance(allowed_roles, str):
 					allowed_roles = [allowed_roles]
-				
+
 				# System Manager check and role check
 				if any(role in user_roles for role in allowed_roles) or "System Manager" in user_roles:
-					next_state = t.next_state
-					transition = t
-					break
+					candidates.append(t)
+
+		# A user can hold several applicant roles (e.g. project staff + Independent
+		# Researcher), so take the transition whose condition fits the document's
+		# applicant category — otherwise the first role match wins and a project staff
+		# Submit skips "Pending PI Approval". No condition matching keeps the old pick.
+		transition = next((t for t in candidates if _transition_condition_matches(t.condition, doc)), None) or (
+			candidates[0] if candidates else None
+		)
+		if transition:
+			next_state = transition.next_state
 
 		if not next_state:
 			frappe.throw(_(f"No valid transition found for action '{action}' from state '{current_state}'."))
+
+		if _is_settlement_pi_blocked(doc, current_state):
+			frappe.throw(_("Only the applicant's PI ({0}) can act on this settlement.").format(settlement_pi(doc) or _("not set")))
 
 		# NOTE: staff, RnD is intentionally NOT required to have a non-zero
 		# Total Admissible Amount before Forward/Approve — a Travel application
@@ -766,6 +868,8 @@ def perform_ta_da_settlement_action(docname, action):
 			doc.db_set("workflow_state", next_state, update_modified=True)
 			if getattr(doc, "applicant_category", None):
 				doc.db_set("applicant_category", doc.applicant_category, update_modified=False)
+
+		_sync_settlement_pi_assignment(doc, current_state, next_state)
 
 		# Kafka publish on Dean / Associate Dean approval
 		# db_set is used above (not doc.save()), so check_workflow_and_publish hook

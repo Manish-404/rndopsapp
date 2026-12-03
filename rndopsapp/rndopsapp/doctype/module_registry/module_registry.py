@@ -565,6 +565,8 @@ def get_pending_application():
 	- Project staff applications (same five doctypes) at "Pending PI Approval",
 	  matched by the owner's User.piheadmentor_user_id == current user, tagged
 	  "project_staff": 1.
+	- TA DA Settlement at "Pending PI Approval" whose applicant's PI (settlement_pi)
+	  is the current user; tagged "project_staff" when the applicant is project staff.
 	- Cancellation Request, only where it waits on a named person ("Pending
 	  Other PI" / "Pending Mentor Approval"), scoped to
 	  the person recorded on the referenced document. The role stages (Head,
@@ -749,6 +751,46 @@ def get_pending_application():
 					records.append(r)
 			except Exception:
 				frappe.log_error(frappe.get_traceback(), f"get_pending_application: {dt} project staff lookup failed")
+
+	# TA DA Settlement: a project staff / Student settlement waits at "Pending PI
+	# Approval" for the applicant's PI — resolved by settlement_pi, the same rule the
+	# action handler enforces. It carries no PI field to filter on, so match per row.
+	try:
+		from rndopsapp.rndopsapp.doctype.ta_da_settlement.ta_da_settlement import settlement_pi
+
+		listed = {(r.get("doctype"), r.get("name")) for r in records}
+		settlements = frappe.get_list(
+			"TA DA Settlement",
+			filters={"workflow_state": "Pending PI Approval"},
+			fields=[
+				"name", "workflow_state", "modified", "owner", "docstatus", "creation",
+				"webmail_id", "ta_da_name", "ta_da_travel_application",
+			],
+			order_by="modified desc",
+			limit_page_length=10000,
+			ignore_permissions=True,
+		)
+		mine = [
+			r for r in settlements
+			if ("TA DA Settlement", r.name) not in listed and settlement_pi(r) == current_user.lower()
+		]
+		applicants = {r.get("webmail_id") or r.get("owner") for r in mine}
+		staff_applicants = set(
+			frappe.get_all(
+				"Has Role",
+				filters={"parenttype": "User", "parent": ["in", list(applicants)], "role": "project staff"},
+				pluck="parent",
+			)
+		) if applicants else set()
+		for r in mine:
+			r["doctype"] = "TA DA Settlement"
+			r["pi"] = current_user
+			r["username"] = r.get("ta_da_name") or r.get("owner")
+			if (r.get("webmail_id") or r.get("owner")) in staff_applicants:
+				r["project_staff"] = 1
+			records.append(r)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "get_pending_application: TA DA Settlement lookup failed")
 
 	# Cancellation Request, named-person stages only. A cancellation waiting at
 	# "Pending Other PI" / "Pending Mentor Approval" belongs to the one person recorded on the referenced document; those
