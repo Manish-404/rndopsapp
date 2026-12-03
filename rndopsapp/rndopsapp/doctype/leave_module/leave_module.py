@@ -123,7 +123,7 @@ class LeaveModule(Document):
 			import requests
 
 			resp = requests.get(
-				f"http://localhost:3000/attendance/absents/{username}",
+				f"http://172.16.135.27:7078/api/attendance/absents/{username}",
 				timeout=5,
 			)
 			result = resp.json()
