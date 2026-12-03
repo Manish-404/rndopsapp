@@ -586,29 +586,69 @@ def _get_resignation_map(yyyy_month=None):
             "resignation": r.name,
             "project_no": r.applicant_prj_num,
             "state": r.workflow_state,
+            # Date entered on the resignation form; returned in every live state.
+            "resignation_date": str(last_day) if last_day else None,
             "last_working_date": str(last_day) if last_day else None,
             "completed": r.docstatus == 1 or r.workflow_state == "Approved",
             "excluded": bool(month_start and last_day and last_day < month_start),
         }
-        # Keep the earliest resignation if an employee has more than one.
-        result.setdefault(emp_id, info)
+        # Keep the earliest dated resignation if an employee has more than one.
+        # Undated rows sort first, so they must not hide a later dated one.
+        kept = result.get(emp_id)
+        if not kept or (not kept["resignation_date"] and info["resignation_date"]):
+            result[emp_id] = info
     return result
 
 
-def _resignation_block_message(ps_emp_id, yyyy_month):
-    """Error text when ps_emp_id must not be paid for yyyy_month, else None."""
-    if not ps_emp_id or not yyyy_month:
+def _resignation_block_message(ps_emp_id, yyyy_month, require_month=False):
+    """
+    Error text when ps_emp_id must not be paid for yyyy_month, else None.
+
+    - months before the month of resignation_date: always payable
+    - the resignation month: held until the resignation is approved, then payable
+      (the caller caps the days at the last working date)
+    - later months: blocked
+
+    require_month: set on payment paths, so that an employee with a resignation
+    cannot be paid when the month is missing or unreadable.
+    """
+    if not ps_emp_id or not (yyyy_month or require_month):
         return None
     try:
-        info = _get_resignation_map(yyyy_month).get(str(ps_emp_id).strip())
+        info = _get_resignation_map().get(str(ps_emp_id).strip())
     except Exception:
         frappe.log_error(frappe.get_traceback(), "Resignation check failed")
         return None
-    if info and info["excluded"]:
+    if not info or not info["resignation_date"]:
+        return None
+
+    detail = f"resignation date {info['resignation_date']}, {info['resignation']}, {info['state']}"
+    try:
+        month_start = _get_month_range(yyyy_month)[0]
+    except Exception:
         return (
-            f"Employee {ps_emp_id} resigned (last working date {info['last_working_date']}, "
-            f"{info['resignation']}, {info['state']}) and cannot be paid for {yyyy_month}."
+            f"Employee {ps_emp_id} has a resignation ({detail}) and the salary month "
+            f"{yyyy_month!r} is missing or not recognised."
         )
+
+    resignation_month_start = getdate(info["resignation_date"]).replace(day=1)
+    if month_start < resignation_month_start:
+        return None
+    if month_start > resignation_month_start:
+        return f"Employee {ps_emp_id} resigned ({detail}) and cannot be paid for {yyyy_month}."
+    if not info["completed"]:
+        return f"Salary of employee {ps_emp_id} for {yyyy_month} is on hold until the resignation is approved ({detail})."
+    return None
+
+
+def _salary_record_resignation_block(record, yyyy_month):
+    """Resignation block for a salary payload or staged record, checking every employee id it carries."""
+    backend = _parse_staged_blob(record.get("salary_backend_details"))
+    user = _parse_staged_blob(record.get("salary_user_details"))
+    for emp_id in (backend.get("ps_emp_id"), user.get("employee_id")):
+        block = _resignation_block_message(emp_id, yyyy_month, require_month=True)
+        if block:
+            return block
     return None
 
 
@@ -2497,7 +2537,7 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
             })
             salary_payload.pop("cmd", None)
 
-            _block = _resignation_block_message(_salary_backend.get("ps_emp_id"), salary_year_month)
+            _block = _salary_record_resignation_block(salary_payload, salary_year_month)
             if _block:
                 print(f"[SUBMIT_PAYMENT_DATA] BLOCKED: {_block}")
                 return {"status": "error", "message": _block}
@@ -2961,6 +3001,7 @@ def publish_salary_staging(salary_year_month, ps_emp_id=None, dry_run=0, force=0
         matched = 0
         would_publish = []
         duplicates = []
+        blocked = []
 
         for idx, record in enumerate(records):
             if emp_filter:
@@ -2982,6 +3023,13 @@ def publish_salary_staging(salary_year_month, ps_emp_id=None, dry_run=0, force=0
                     duplicates.append({"index": idx, "payment_doc": dup,
                                        "particular": record.get("payment_particular") or record.get("commitParticular")})
                     continue
+
+            # Not overridable with force. The row's status is left untouched so it
+            # can be published once the resignation is approved.
+            block = _salary_record_resignation_block(record, salary_year_month)
+            if block:
+                blocked.append({"index": idx, "employee": _staged_employee_id(record), "message": block})
+                continue
 
             if dry_run:
                 would_publish.append({
@@ -3119,6 +3167,7 @@ def publish_salary_staging(salary_year_month, ps_emp_id=None, dry_run=0, force=0
             return {
                 "status": "success", "dry_run": True, "employee": emp_filter or None,
                 "matched": matched, "would_publish": would_publish, "duplicates": duplicates,
+                "blocked": blocked,
                 "already_published": skipped,
                 "message": f"dry run: {len(would_publish)} would publish, {len(duplicates)} already exist as AccountHeadPayment, {skipped} already PUBLISHED",
             }
@@ -3129,16 +3178,17 @@ def publish_salary_staging(salary_year_month, ps_emp_id=None, dry_run=0, force=0
         frappe.db.commit()
 
         total = len(records)
-        summary = f"total={total} published={published} failed={failed} skipped={skipped}"
+        summary = f"total={total} published={published} failed={failed} skipped={skipped} blocked={len(blocked)}"
         if emp_filter:
-            summary = f"employee={emp_filter} matched={matched} published={published} failed={failed} skipped={skipped} duplicates={len(duplicates)}"
+            summary = f"employee={emp_filter} matched={matched} published={published} failed={failed} skipped={skipped} duplicates={len(duplicates)} blocked={len(blocked)}"
         print(f"[SALARY_PUBLISH] Done: {summary}")
 
         result = {
-            "status": "success" if failed == 0 else "partial",
+            "status": "success" if failed == 0 and not blocked else "partial",
             "published": published,
             "failed": failed,
             "skipped": skipped,
+            "blocked": blocked,
             "total": total,
             "message": summary,
         }
