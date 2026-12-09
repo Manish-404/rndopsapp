@@ -39,6 +39,7 @@
   "to_date",
   "account_heads_section",
   "travel_financial_assistance",
+  "fa_rules_v2",
   "do_you_need_advance",
   "account_head_details_section",
   "column_break_gqur",
@@ -258,12 +259,21 @@
    "options": "Project Registration"
   },
   {
-   "description": "If you require an advance, a separate Advance Request form must be submitted.",
    "fieldname": "travel_financial_assistance",
    "fieldtype": "Select",
    "label": "Do you require financial assistance?",
-   "options": "\nYes\nNo",
+   "options": "\nYes\nNo\nSubject to Availability",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "Set on travels created after the financial-assistance rules went live: a 'No' travel cannot be settled.",
+   "fieldname": "fa_rules_v2",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Financial Assistance Rules v2",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "travel_mode_of_travel",
@@ -439,7 +449,7 @@
    "label": "Travel Attachment"
   },
   {
-   "depends_on": "eval:doc.travel_financial_assistance == \"Yes\";",
+   "depends_on": "eval:doc.travel_financial_assistance == \"Yes\" || doc.travel_financial_assistance == \"Subject to Availability\"",
    "fieldname": "sec_break_est_2",
    "fieldtype": "Section Break",
    "label": "ESTIMATE OF FINANCIAL ASSISTANCE"
@@ -606,7 +616,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-06 16:57:46.125916",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "Travel",

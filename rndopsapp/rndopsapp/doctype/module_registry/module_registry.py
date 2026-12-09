@@ -685,6 +685,8 @@ def get_pending_application():
 		"Indent Cum Sanction Sheet": ("icss_other_pi_id", "Pending Other PI", "icss_applicant_name"),
 		"Reimbursement": ("reimbursement_for_id", "Pending PI Approval", "applicant_webmail"),
 		"Direct Purchase": ("dp_other_pi_id", "Pending Other PI", "applicant_name"),
+		# Back with the project's own PI to verify and print (SPECIFIC_APPROVER_MAP)
+		"UC Request": ("pi_webmail", "Pending PI Verification", "pi_name"),
 	}
 
 	for dt, (pi_field, state, name_field) in other_pi_sources.items():

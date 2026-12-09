@@ -386,7 +386,7 @@ def publish_commit(
     Returns:
         bool: True if successful, False otherwise
     """
-    # A PDF (Personal Development Fund) project's money lives in the Accounts service's
+    # A PDF (Professional Development Fund) project's money lives in the Accounts service's
     # overhead fund, keyed by fundType + employeeId — not in the project ledger keyed by
     # projectNumber + accountHeadId. Publishing a PDF commit here would make Accounts
     # look for a project that does not exist (and must never exist), so it would fail or

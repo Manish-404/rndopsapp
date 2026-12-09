@@ -1,0 +1,148 @@
+{
+ "actions": [],
+ "creation": "2026-11-27 10:00:00.000000",
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "istable": 1,
+ "module": "Rndopsapp",
+ "name": "UC Filled Document",
+ "links": [],
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "field_order": [
+  "document_title",
+  "source",
+  "uc_format_template",
+  "format_version",
+  "format_kind",
+  "source_file",
+  "fill_status",
+  "verified_by",
+  "verified_on",
+  "filled_file",
+  "filled_pdf",
+  "verified_copies",
+  "field_mapping",
+  "filled_values",
+  "head_mapping"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_title",
+   "fieldtype": "Data",
+   "label": "Document",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "Library\nPI Upload\nStaff Upload",
+   "default": "Library",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "uc_format_template",
+   "fieldtype": "Link",
+   "label": "Library Format",
+   "options": "UC Format Template",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "format_version",
+   "fieldtype": "Int",
+   "label": "Format Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "format_kind",
+   "fieldtype": "Select",
+   "label": "Format Kind",
+   "options": "Word\nExcel\nPDF",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_file",
+   "fieldtype": "Small Text",
+   "label": "Format File",
+   "read_only": 1,
+   "description": "The file this document is filled from."
+  },
+  {
+   "fieldname": "fill_status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Not started\nIn progress\nVerified",
+   "default": "Not started",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "verified_by",
+   "fieldtype": "Link",
+   "label": "Verified By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "fieldtype": "Datetime",
+   "label": "Verified On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "field_mapping",
+   "fieldtype": "Long Text",
+   "label": "Field Mapping",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "JSON: where each field sits in the format file and what fills it."
+  },
+  {
+   "fieldname": "filled_values",
+   "fieldtype": "Long Text",
+   "label": "Filled Values",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "JSON: each field's value, its ledger value, override and checked flags."
+  },
+  {
+   "fieldname": "head_mapping",
+   "fieldtype": "Long Text",
+   "label": "Head Mapping",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "JSON: which group of each group set every budget head belongs to, for this UC."
+  },
+  {
+   "fieldname": "filled_file",
+   "fieldtype": "Small Text",
+   "label": "Filled File",
+   "read_only": 1,
+   "description": "The agency's file with the values written in (latest verified copy)."
+  },
+  {
+   "fieldname": "filled_pdf",
+   "fieldtype": "Small Text",
+   "label": "Filled PDF",
+   "read_only": 1,
+   "description": "PDF of the latest verified copy, printed and signed by the PI."
+  },
+  {
+   "fieldname": "verified_copies",
+   "fieldtype": "Long Text",
+   "label": "Verified Copies",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "JSON list: every verified copy (number, date, verifier, files, values)."
+  }
+ ]
+}

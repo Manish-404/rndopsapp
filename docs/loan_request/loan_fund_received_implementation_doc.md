@@ -366,7 +366,7 @@ Response:
     prjreg_title: "PRJ-0001",
     project_number: "26RBSBESP0391XXLS0010",
     loan_amount: 5000,
-    loan_account_type: "PDF (Personal Development Fund)",
+    loan_account_type: "PDF (Professional Development Fund)",
     loan_fund_breakup: [
       { budget_head: "gqu3lqj4n5", account_head_amount: "3000" },
       { budget_head: "f91602nspa", account_head_amount: "2000" }

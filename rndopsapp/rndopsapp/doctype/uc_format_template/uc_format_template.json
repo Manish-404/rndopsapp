@@ -1,0 +1,281 @@
+{
+ "actions": [],
+ "autoname": "UCF-.#####",
+ "naming_rule": "Expression (old style)",
+ "creation": "2026-11-27 10:00:00.000000",
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Rndopsapp",
+ "name": "UC Format Template",
+ "title_field": "title",
+ "show_title_field_in_link": 1,
+ "search_fields": "agency,scheme,document_type",
+ "track_changes": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "links": [],
+ "row_format": "Dynamic",
+ "index_web_pages_for_search": 0,
+ "field_order": [
+  "format_section",
+  "title",
+  "agency",
+  "scheme",
+  "column_break_format",
+  "document_type",
+  "payment_mode",
+  "status",
+  "file_section",
+  "format_kind",
+  "original_file_name",
+  "file_url",
+  "working_file_url",
+  "conversion_note",
+  "column_break_file",
+  "file_hash",
+  "file_size",
+  "version",
+  "previous_version",
+  "superseded_by",
+  "info_section",
+  "source_link",
+  "notes",
+  "column_break_info",
+  "used_count",
+  "field_mapping",
+  "mapped_by",
+  "mapped_on",
+  "last_used_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "format_section",
+   "fieldtype": "Section Break",
+   "label": "Format"
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "agency",
+   "fieldtype": "Data",
+   "label": "Agency",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Short agency name used to group formats, e.g. SERB, DBT, DST, BRNS, ICMR."
+  },
+  {
+   "fieldname": "scheme",
+   "fieldtype": "Data",
+   "label": "Scheme",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_format",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "label": "Document Type",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "options": "UC\nUC - Recurring\nUC - Non-Recurring\nStatement of Expenditure\nOther",
+   "default": "UC"
+  },
+  {
+   "fieldname": "payment_mode",
+   "fieldtype": "Select",
+   "label": "Payment Mode",
+   "options": "Any\nTSA\nRTGS",
+   "default": "Any",
+   "description": "SERB / ANRF publish separate TSA and RTGS versions of some forms."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "File only\nReady\nRetired",
+   "default": "File only",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "file_section",
+   "fieldtype": "Section Break",
+   "label": "File"
+  },
+  {
+   "fieldname": "format_kind",
+   "fieldtype": "Select",
+   "label": "Format Kind",
+   "options": "Word\nExcel\nPDF",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "original_file_name",
+   "fieldtype": "Data",
+   "label": "Original File Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "file_url",
+   "fieldtype": "Small Text",
+   "label": "File",
+   "read_only": 1,
+   "description": "The agency's file as stored in MinIO."
+  },
+  {
+   "fieldname": "working_file_url",
+   "fieldtype": "Small Text",
+   "label": "Working File",
+   "read_only": 1,
+   "description": "For a .doc / .xls format: the converted .docx / .xlsx that is filled."
+  },
+  {
+   "fieldname": "conversion_note",
+   "fieldtype": "Small Text",
+   "label": "Conversion Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "file_hash",
+   "fieldtype": "Data",
+   "label": "File Hash (SHA-256)",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "file_size",
+   "fieldtype": "Int",
+   "label": "File Size (bytes)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Int",
+   "label": "Version",
+   "default": "1",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_version",
+   "fieldtype": "Link",
+   "label": "Previous Version",
+   "options": "UC Format Template",
+   "read_only": 1
+  },
+  {
+   "fieldname": "superseded_by",
+   "fieldtype": "Link",
+   "label": "Superseded By",
+   "options": "UC Format Template",
+   "read_only": 1
+  },
+  {
+   "fieldname": "info_section",
+   "fieldtype": "Section Break",
+   "label": "Details"
+  },
+  {
+   "fieldname": "source_link",
+   "fieldtype": "Data",
+   "label": "Source Link",
+   "description": "Where the agency publishes this form."
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "column_break_info",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "used_count",
+   "fieldtype": "Int",
+   "label": "Times Used",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_used_on",
+   "fieldtype": "Datetime",
+   "label": "Last Used On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "field_mapping",
+   "fieldtype": "Long Text",
+   "label": "Field Mapping",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "JSON field layout saved from a UC. A format with a layout is Ready and fills on pick."
+  },
+  {
+   "fieldname": "mapped_by",
+   "fieldtype": "Link",
+   "label": "Layout Saved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mapped_on",
+   "fieldtype": "Datetime",
+   "label": "Layout Saved On",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1
+  },
+  {
+   "role": "staff, RnD",
+   "read": 1,
+   "print": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Hos, RnD (Head of Section, RnD)",
+   "read": 1,
+   "print": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Dean, RnD",
+   "read": 1,
+   "print": 1,
+   "report": 1,
+   "export": 1
+  }
+ ]
+}

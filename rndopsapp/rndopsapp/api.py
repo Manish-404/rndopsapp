@@ -59,6 +59,10 @@ def save_doc_as_text_file(doc):
 
 @frappe.whitelist()
 def submit_project_registration(docname):
+	from rndopsapp.rndopsapp.doctype.project_registration.quick_fund import validate_quick_fund_ready
+
+	validate_quick_fund_ready(docname)
+
 	# Fetch the Project Registration document
 	doc = frappe.get_doc("Project Registration", docname)
 

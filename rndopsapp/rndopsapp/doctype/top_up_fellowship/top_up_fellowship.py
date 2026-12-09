@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.payment_ready import track_payment_ready
 
 
 def _student_field_order_from_json():
@@ -619,6 +620,7 @@ def get_top_up_fellowship_workflow_actions(docname):
 
 @frappe.whitelist()
 @guarded_action("Top Up Fellowship")
+@track_payment_ready("Top Up Fellowship")
 def perform_top_up_fellowship_action(docname, action):
 	"""Execute a workflow transition. Writes workflow_state + docstatus directly
 	to bypass validate_workflow (API callers lack desk roles so the standard

@@ -208,7 +208,27 @@ def extract_eval_expression(expression):
 
 
 class TADASettlement(Document):
-	pass
+	def validate(self):
+		if self.is_new():
+			self.validate_travel_allows_settlement()
+
+	def validate_travel_allows_settlement(self):
+		"""
+		A travel that answered "No" to financial assistance is leave only, with no fund
+		expenditure, so it cannot be settled. Applies to travels created after the rule went
+		live (fa_rules_v2); older "No" travels keep their old behaviour.
+		"""
+		travel = self.get("ta_da_travel_application")
+		if not travel:
+			return
+		row = frappe.db.get_value(
+			"Travel", travel, ["travel_financial_assistance", "fa_rules_v2"], as_dict=True
+		)
+		if row and row.fa_rules_v2 and (row.travel_financial_assistance or "").strip() == "No":
+			frappe.throw(
+				_("Travel {0} did not request financial assistance (leave only), so it cannot be settled.").format(travel),
+				title=_("Settlement Not Allowed"),
+			)
 
 
 @frappe.whitelist()

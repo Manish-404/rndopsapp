@@ -19,6 +19,7 @@
   "funding_agency",
   "funding_agency_name",
   "funding_agency_scheme",
+  "fund_sanction",
   "sanctioned_letter_no",
   "column_break_uc_dates",
   "sanctioned_letter_date",
@@ -27,12 +28,18 @@
   "application_details_section",
   "pi_name",
   "uc_type",
+  "uc_period_kind",
+  "uc_period_from",
+  "uc_period_to",
   "total_sanction_amount",
   "uc_upload",
   "prev_uc",
   "uc_format",
+  "uc_attachments",
   "uc_comment",
   "uc_comment_if_any",
+  "uc_documents_section",
+  "uc_documents",
   "rnd_office_section",
   "staff_prepared_uc",
   "staff_remarks",
@@ -42,6 +49,8 @@
   "hos_printed_on",
   "column_break_uc_reg",
   "registrar_signed_uc",
+  "notification_sent_on",
+  "notification_sent_to",
   "workflow_state"
  ],
  "fields": [
@@ -137,10 +146,16 @@
    "read_only": 1
   },
   {
+   "fieldname": "fund_sanction",
+   "fieldtype": "Link",
+   "label": "Sanction Details From",
+   "options": "Fund Sanction",
+   "read_only": 1
+  },
+  {
    "fieldname": "sanctioned_letter_no",
    "fieldtype": "Data",
-   "label": "Sanctioned Letter No.",
-   "read_only": 1
+   "label": "Sanctioned Letter No."
   },
   {
    "fieldname": "column_break_uc_dates",
@@ -149,8 +164,7 @@
   {
    "fieldname": "sanctioned_letter_date",
    "fieldtype": "Date",
-   "label": "Date of Sanctioned Letter",
-   "read_only": 1
+   "label": "Date of Sanctioned Letter"
   },
   {
    "fieldname": "prj_start_date",
@@ -185,9 +199,8 @@
   },
   {
    "fieldname": "total_sanction_amount",
-   "fieldtype": "Float",
-   "label": "Total Sanctioned Amount",
-   "read_only": 1
+   "fieldtype": "Currency",
+   "label": "Total Sanctioned Amount"
   },
   {
    "fieldname": "uc_upload",
@@ -197,12 +210,20 @@
   {
    "fieldname": "prev_uc",
    "fieldtype": "Attach",
-   "label": "Upload Previous UC (if applicable)"
+   "label": "Upload Previous UC (if applicable)",
+   "hidden": 1
   },
   {
    "fieldname": "uc_format",
    "fieldtype": "Attach",
-   "label": "Upload Format (if applicable)"
+   "label": "Upload Format (if applicable)",
+   "hidden": 1
+  },
+  {
+   "fieldname": "uc_attachments",
+   "fieldtype": "Table",
+   "label": "Documents",
+   "options": "UC Request Attachment"
   },
   {
    "fieldname": "uc_comment",
@@ -234,7 +255,7 @@
   {
    "fieldname": "verification_section",
    "fieldtype": "Section Break",
-   "label": "Verification"
+   "label": "Verification & Offline Signatures"
   },
   {
    "fieldname": "pi_verified_by",
@@ -254,9 +275,10 @@
   {
    "fieldname": "hos_printed_on",
    "fieldtype": "Datetime",
-   "label": "Sent to Registrar On",
+   "label": "Sent Offline On",
    "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "column_break_uc_reg",
@@ -265,9 +287,26 @@
   {
    "fieldname": "registrar_signed_uc",
    "fieldtype": "Attach",
-   "label": "Registrar Verified UC (Signed Copy)",
+   "label": "Signed UC (Returned Offline)",
    "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "notification_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Applicant Notified On",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "notification_sent_to",
+   "fieldtype": "Data",
+   "label": "Applicant Notified At",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "workflow_state",
@@ -277,13 +316,41 @@
    "no_copy": 1,
    "allow_on_submit": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "uc_documents_section",
+   "fieldtype": "Section Break",
+   "label": "Documents to Fill"
+  },
+  {
+   "fieldname": "uc_documents",
+   "fieldtype": "Table",
+   "label": "Documents to Fill",
+   "options": "UC Filled Document",
+   "description": "Chosen by R&D Staff: each format document (UC, Statement of Expenditure, ...) to be filled for this request."
+  },
+  {
+   "fieldname": "uc_period_kind",
+   "fieldtype": "Select",
+   "label": "UC Period",
+   "options": "\nFinancial year\nSince inception\nCustom"
+  },
+  {
+   "fieldname": "uc_period_from",
+   "fieldtype": "Date",
+   "label": "Period From"
+  },
+  {
+   "fieldname": "uc_period_to",
+   "fieldtype": "Date",
+   "label": "Period To"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-01 12:00:00.000000",
+ "modified": "2026-11-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "UC Request",

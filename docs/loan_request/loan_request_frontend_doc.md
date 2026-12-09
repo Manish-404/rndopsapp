@@ -34,7 +34,7 @@
 
 ```
 IDF (Institute Development Fund)
-PDF (Personal Development Fund)
+PDF (Professional Development Fund)
 DPF (Department Provisional Fund)
 SWF (Staff Welfare Fund)
 ```
@@ -242,7 +242,7 @@ Params:
   "applicant_designation": "Project Staff",
   "project_name": "PRJ-REGISTRATION-0001",
   "project_number": "26RBSBESP0391XXLS0010",
-  "loan_account_type": "PDF (Personal Development Fund)",
+  "loan_account_type": "PDF (Professional Development Fund)",
   "agreement_no_1": 1,
   "agreement_no_2": 1,
   "account_head_fund_breakup": [

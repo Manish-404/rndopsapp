@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import date_diff, getdate
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.payment_ready import track_payment_ready
 
 
 def _resolve_travel_project_docname(doc):
@@ -74,7 +75,17 @@ def extract_eval_expression(expression):
 	return expression
 
 
+FA_YES = "Yes"
+FA_NO = "No"
+FA_SUBJECT_TO_AVAILABILITY = "Subject to Availability"
+
+
 class Travel(Document):
+	def before_insert(self):
+		# Travels created from now on follow the financial-assistance rules: a "No" travel
+		# is leave only and cannot be settled. Older travels keep their old behaviour.
+		self.fa_rules_v2 = 1
+
 	def before_validate(self):
 		# Runs before link validation: accept the account head label as well as its Budget Head docname.
 		from rndopsapp.rndopsapp.budget_head_utils import resolve_budget_head
@@ -83,7 +94,16 @@ class Travel(Document):
 			self.account_head = resolve_budget_head(self.account_head)
 
 	def validate(self):
+		self.clear_advance_without_assistance()
 		self.validate_no_advance_on_pfms_project()
+
+	def clear_advance_without_assistance(self):
+		"""
+		"Do you need Advance?" is only asked when financial assistance is Yes. Clear a value
+		left over from an earlier Yes, so No / Subject to Availability never carries an advance.
+		"""
+		if self.fa_rules_v2 and (self.travel_financial_assistance or "").strip() != FA_YES:
+			self.do_you_need_advance = ""
 
 	def validate_no_advance_on_pfms_project(self):
 		"""
@@ -911,6 +931,7 @@ def get_travel_project_account_heads(project_name):
 
 @frappe.whitelist()
 @guarded_action("Travel")
+@track_payment_ready("Travel")
 def perform_travel_action(docname, action, extra_data=None):
 	"""
 	Executes the selected workflow action and updates the document state.
@@ -1312,3 +1333,94 @@ def get_pending_director_uploads_travel():
 		order_by="modified desc",
 	)
 	return {"status": "success", "data": docs}
+
+
+# ---------------------------------------------------------------------------
+# Financial assistance: Yes -> Subject to Availability when the head has no balance
+# ---------------------------------------------------------------------------
+
+def _head_commitable(project_no, account_head):
+	"""
+	Live commitable balance (received - committed) of one budget head, or of the overhead
+	fund for a PDF/DPF project. Throws when the Accounts service cannot be read.
+	"""
+	import requests
+	from frappe.utils import flt
+	from rndopsapp.rndopsapp.overhead_fund import get_overhead_summary, resolve_overhead_fund
+	from rndopsapp.static_config import ACCOUNT_PORTAL_COMMIT_PAYMENT
+
+	overhead = resolve_overhead_fund(project_no)
+	if overhead:
+		fund_type, scope, _row = overhead
+		summary = get_overhead_summary(fund_type, scope) or {}
+		data = summary.get("data") if isinstance(summary.get("data"), dict) else summary
+		return flt(data.get("availableCommitAmount"))
+
+	head_id = frappe.db.get_value("Budget Head", account_head, "id") if account_head else None
+	if head_id is None:
+		frappe.throw(_("The Account Head of this travel has no ledger id, so its balance cannot be read."))
+
+	response = requests.get(
+		ACCOUNT_PORTAL_COMMIT_PAYMENT,
+		params={"projectNumber": project_no, "accountHeadId": head_id},
+		timeout=30,
+	)
+	response.raise_for_status()
+	rows = response.json()
+	if not isinstance(rows, list):
+		frappe.throw(_("Unexpected response from the Accounts service."))
+
+	voided = ("CANCELLED", "REJECTED")
+	received = sum(flt(r.get("fundReceivedAmount")) for r in rows)
+	committed = sum(flt(r.get("commitAmount")) for r in rows if r.get("status") not in voided)
+	return received - committed
+
+
+@frappe.whitelist()
+def switch_to_subject_to_availability(docname):
+	"""
+	Staff, RnD commit step: a travel that asked for financial assistance ("Yes") but whose
+	Account Head has no commitable balance left cannot be committed (a commit of 0 is not
+	possible), so it becomes "Subject to Availability": approved without a commitment, and
+	settled later once funds are available. The balance is re-read here, never trusted from
+	the browser.
+	"""
+	roles = frappe.get_roles(frappe.session.user)
+	if "staff, RnD" not in roles and "System Manager" not in roles:
+		frappe.throw(_("Only staff, RnD can change this."), frappe.PermissionError)
+
+	doc = frappe.get_doc("Travel", docname)
+	if (doc.travel_financial_assistance or "").strip() != FA_YES:
+		return {"status": "info", "message": _("Financial assistance is not 'Yes'; nothing to change.")}
+	if doc.workflow_state != "Pending Staff Approval":
+		frappe.throw(_("This can only be changed while the travel is Pending Staff Approval."))
+	if frappe.db.exists("Kafka Commit Staging", {"reference_doctype": "Travel", "reference_name": doc.name}):
+		frappe.throw(_("A commitment already exists for this travel."))
+
+	project_no = doc.travel_project_number or frappe.db.get_value(
+		"Project Registration", doc.travel_project_title, "project_no"
+	)
+	try:
+		commitable = _head_commitable(project_no, doc.account_head)
+	except frappe.ValidationError:
+		raise
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Travel - Head Balance Read")
+		frappe.throw(_("Couldn't read the Account Head balance from the Accounts service. Please try again shortly."))
+
+	if commitable > 0:
+		frappe.throw(
+			_("The Account Head still has a commitable balance of {0}; commit up to that amount instead.").format(commitable)
+		)
+
+	frappe.db.set_value(
+		"Travel",
+		doc.name,
+		{"travel_financial_assistance": FA_SUBJECT_TO_AVAILABILITY, "do_you_need_advance": ""},
+	)
+	doc.add_comment(
+		"Info",
+		_("Financial assistance changed from Yes to Subject to Availability: the Account Head had no commitable balance at the commit step."),
+	)
+	frappe.db.commit()
+	return {"status": "success", "travel_financial_assistance": FA_SUBJECT_TO_AVAILABILITY}

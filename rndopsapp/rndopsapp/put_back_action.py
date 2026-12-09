@@ -41,6 +41,9 @@ STATE_ALIASES = {
 # "Draft"; staff, RnD should only be offered "Draft" itself.
 PUT_BACK_STATE_OVERRIDES = {
 	("Recruitment Adhoc Contractual", "Pending Staff Approval"): ["Draft"],
+	# The PI reviews the UC Staff prepared; a mistake goes back to Staff for correction,
+	# never to the PI's own Draft.
+	("UC Request", "Pending PI Verification"): ["Pending Staff Review"],
 }
 
 

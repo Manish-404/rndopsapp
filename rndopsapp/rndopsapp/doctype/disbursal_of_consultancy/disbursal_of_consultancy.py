@@ -8,6 +8,7 @@ from frappe.utils import flt
 from frappe.utils.file_manager import save_file
 from frappe import _
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.payment_ready import track_payment_ready
 
 class DisbursalofConsultancy(Document):
 	def validate(self):
@@ -380,6 +381,7 @@ def save_disbursal_of_consultancy_data(data):
 
 @frappe.whitelist()
 @guarded_action("Disbursal of Consultancy")
+@track_payment_ready("Disbursal of Consultancy")
 def perform_disbursal_of_consultancy_action(docname, action):
 	"""
 	Executes the selected workflow action and updates the document state.

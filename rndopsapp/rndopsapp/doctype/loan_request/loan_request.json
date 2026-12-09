@@ -153,7 +153,7 @@
    "fieldname": "loan_account_type",
    "fieldtype": "Select",
    "label": "Loan From account Type",
-   "options": "\nIDF (Institute Development Fund)\nPDF (Personal Development Fund)\nDPF (Department Provisional Fund)\nSWF (Staff Welfare Fund)"
+   "options": "\nIDF (Institute Development Fund)\nPDF (Professional Development Fund)\nDPF (Department Provisional Fund)\nSWF (Staff Welfare Fund)"
   },
   {
    "fieldname": "loan_amount",
@@ -256,7 +256,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-04-16 21:31:31.013303",
+ "modified": "2026-11-06 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "Loan Request",

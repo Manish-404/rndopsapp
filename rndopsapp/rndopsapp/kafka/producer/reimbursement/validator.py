@@ -46,8 +46,11 @@ class AccountHeadCommitValidator:
         if not dto.commitDate:
             errors.append("commitDate is required")
 
-        if dto.commitAmount == 0:
+        if dto.commitAmount == 0 and not str(dto.refDetails or "").strip():
             # Negative is valid — it signals a de-commit (reversal) rather than a commit.
+            # Zero is valid only for a settlement that replaces a parent commitment
+            # (refDetails = parent TID): Accounts records the difference, e.g. a TA/DA
+            # settlement of 0 against a 75,000 travel commitment releases the 75,000.
             errors.append("commitAmount must not be zero")
 
         # Valid status values

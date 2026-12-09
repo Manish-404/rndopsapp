@@ -10,6 +10,15 @@ DEAN = "Dean, RnD"
 AUDITED = 'doc.uc_type == "Audited UC"'
 NOT_AUDITED = 'doc.uc_type != "Audited UC"'
 
+STATE_REGISTRAR_DEAN_OFFLINE = "Pending Registrar & Dean Signature (Offline)"
+STATE_CA_DISPATCH = "Pending CA Audit Dispatch"
+STATE_CA_OFFLINE = "Pending CA Audit & Signatures (Offline)"
+STATE_SEND_NOTIFICATION = "Pending Send Notification"
+
+# Applied by uploading the signed copy (attach_registrar_signed_uc), never
+# offered as a button.
+ACTION_SIGNED_COPY_RECEIVED = "Signed Copy Received"
+
 # (state, doc_status, allow_edit)
 STATES = [
 	("Draft", "0", PI),
@@ -17,11 +26,18 @@ STATES = [
 	("Pending PI Verification", "0", PI),
 	("Pending Staff Approval", "0", STAFF),
 	("Pending HoS Approval", "0", HOS),
-	# Offline: HoS prints and sends the UC to the Registrar; Staff uploads the
-	# verified copy when it comes back, then HoS forwards it to the Dean.
-	("Pending Registrar Verification", "0", HOS),
+	# Audited UC only
 	("Pending Dean Approval", "0", DEAN),
-	("Approved", "1", DEAN),
+	("Pending CA Audit Dispatch", "0", STAFF),
+	# Offline: the printed UC is with the CA / Registrar / HoS / Dean. Staff
+	# uploads the signed copy when it comes back and notifies the applicant.
+	(STATE_CA_OFFLINE, "0", STAFF),
+	# Revised / Intermediate / Final UC: HoS sends it to the Registrar, then
+	# it goes to the Dean — both offline.
+	(STATE_REGISTRAR_DEAN_OFFLINE, "0", STAFF),
+	# Signed copy uploaded: Staff notifies the applicant to complete
+	(STATE_SEND_NOTIFICATION, "0", STAFF),
+	("Completed", "1", STAFF),
 	("Rejected", "0", STAFF),
 ]
 
@@ -33,23 +49,34 @@ TRANSITIONS = [
 	("Pending PI Verification", "Verify & Print", "Pending Staff Approval", PI, None),
 	("Pending Staff Approval", "Forward", "Pending HoS Approval", STAFF, None),
 	("Pending Staff Approval", "Reject", "Rejected", STAFF, None),
-	("Pending HoS Approval", "Forward", "Pending Dean Approval", HOS, NOT_AUDITED),
-	("Pending HoS Approval", "Print & Send to Registrar", "Pending Registrar Verification", HOS, AUDITED),
+	("Pending HoS Approval", "Print & Send to Registrar", STATE_REGISTRAR_DEAN_OFFLINE, HOS, NOT_AUDITED),
+	("Pending HoS Approval", "Forward", "Pending Dean Approval", HOS, AUDITED),
 	("Pending HoS Approval", "Reject", "Rejected", HOS, None),
-	# Gated in perform_uc_request_action on registrar_signed_uc being uploaded
-	("Pending Registrar Verification", "Forward", "Pending Dean Approval", HOS, None),
-	("Pending Registrar Verification", "Reject", "Rejected", HOS, None),
-	("Pending Dean Approval", "Approve", "Approved", DEAN, None),
+	("Pending Dean Approval", "Approve", STATE_CA_DISPATCH, DEAN, None),
 	("Pending Dean Approval", "Reject", "Rejected", DEAN, None),
+	("Pending CA Audit Dispatch", "Print & Send for CA Audit", STATE_CA_OFFLINE, STAFF, None),
+	(STATE_CA_OFFLINE, ACTION_SIGNED_COPY_RECEIVED, STATE_SEND_NOTIFICATION, STAFF, None),
+	(STATE_CA_OFFLINE, "Reject", "Rejected", STAFF, None),
+	(STATE_REGISTRAR_DEAN_OFFLINE, ACTION_SIGNED_COPY_RECEIVED, STATE_SEND_NOTIFICATION, STAFF, None),
+	(STATE_REGISTRAR_DEAN_OFFLINE, "Reject", "Rejected", STAFF, None),
+	# Gated in perform_uc_request_action on the signed copy being uploaded
+	(STATE_SEND_NOTIFICATION, "Send Notification & Complete", "Completed", STAFF, None),
+	(STATE_SEND_NOTIFICATION, "Reject", "Rejected", STAFF, None),
 ]
 
 
 def execute():
-	"""Create the UC Request workflow:
+	"""Create the UC Request workflow. Common start:
+	PI -> Staff -> PI (Verify & Print) -> Staff -> HoS, then
 
-	PI -> Staff -> PI (Verify & Print) -> Staff -> HoS -> Dean.
-	Audited UC goes HoS -> Registrar (offline) -> HoS -> Dean.
-	Put Back is handled by the generic put_back_action module.
+	Audited UC:  HoS -> Dean -> Staff sends it for CA audit and the
+	             Registrar / HoS / Dean signatures (offline)
+	Other UCs:   HoS sends it to the Registrar, then the Dean (offline)
+
+	When the signed copy comes back Staff uploads it, which moves the request
+	to Pending Send Notification; Staff then notifies the applicant (Send
+	Notification & Complete). Put Back is handled by the
+	generic put_back_action module.
 	"""
 	if not frappe.db.exists("DocType", "UC Request"):
 		return

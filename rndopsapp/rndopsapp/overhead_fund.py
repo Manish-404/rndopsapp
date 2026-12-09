@@ -6,7 +6,7 @@ Overhead funds surfaced as projects — PDF (per employee) and DPF (per departme
 
 The institute's consultancy overhead is split five ways by the Accounts service:
 
-	PDF   Personal Development Fund      scoped by employeeId    owner: the PI
+	PDF   Professional Development Fund      scoped by employeeId    owner: the PI
 	DPF   Departmental Development Fund  scoped by departmentId  owner: the department head
 	IDF / SWF / STWF                     institute-wide pools    no owner yet
 
@@ -88,7 +88,7 @@ CHAIN_EXCLUDED_MODULE_IDS = ("15", "30")  # PURCHASE_ORDER_ADJUST, PURCHASE_ORDE
 
 FUND_TYPES = {
 	"PDF": {
-		"label": "Personal Development Fund",
+		"label": "Professional Development Fund",
 		# The query parameter the Accounts service scopes this fund by.
 		"scope_key": "employeeId",
 		# Scope identifiers are strings for PDF (employee ids like "1411") and ints for

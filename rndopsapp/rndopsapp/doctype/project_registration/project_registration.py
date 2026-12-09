@@ -20,6 +20,12 @@ from rndopsapp.rndopsapp.kafka.producer import publish_project_registration as p
 from rndopsapp.minio import get_rnd_file_service
 from rndopsapp.file_handler import get_file_category_for_doctype
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.doctype.project_registration.quick_fund import (
+	is_quick_fund_enabled,
+	process_quick_fund_on_approval,
+	save_quick_fund_drafts,
+	validate_quick_fund_ready,
+)
 
 
 class ProjectRegistration(Document):
@@ -443,7 +449,8 @@ def _submit_project_registration(docname, comment=None):
 
 @frappe.whitelist()
 def submit_project_registration(
-	docname=None, comment=None, doc=None, doc_data=None, html_content=None, files=None, submit=None
+	docname=None, comment=None, doc=None, doc_data=None, html_content=None, files=None, submit=None,
+	quick_fund=None,
 ):
 	"""
 	Single entry point for the registration form's Save/Submit and Final Submit.
@@ -472,16 +479,20 @@ def submit_project_registration(
 		existing = docname or payload.get("name")
 		if existing and frappe.db.exists("Project Registration", existing):
 			docname = save_project_draft(
-				doc_data=payload, html_content=html_content, files=files, docname=existing
+				doc_data=payload, html_content=html_content, files=files, docname=existing,
+				quick_fund=quick_fund,
 			).get("docname") or existing
 		else:
 			docname = _create_project_registration(payload, html_content).get("docname")
+			if docname and quick_fund is not None:
+				save_quick_fund_drafts(docname, quick_fund)
 
 	if not docname:
 		frappe.throw(_("docname or form data is required"))
 
 	result = {"status": "success", "message": "Project Registration Successful", "docname": docname}
 	if submit:
+		validate_quick_fund_ready(docname)
 		result.update(_submit_project_registration(docname, comment))
 	elif (comment or "").strip():
 		frappe.get_doc("Project Registration", docname).add_comment(
@@ -720,6 +731,15 @@ def handle_dynamic_workflow_action(doctype, docname, action, comment=None, endor
 			if success:
 				frappe.msgprint(_(f"Workflow updated to: {doc.workflow_state}"), indicator="blue")
 				frappe.msgprint(_("Project data synced successfully to external system."), indicator="green")
+				if is_quick_fund_enabled(doc):
+					# Commit the approval first: the project is already published, so a
+					# failure in the money-received flow must not roll it back.
+					frappe.db.commit()
+					try:
+						process_quick_fund_on_approval(doc)
+					except Exception:
+						frappe.db.rollback()
+						frappe.log_error(frappe.get_traceback(), f"Money Received flow error: {doc.name}")
 			else:
 				# Bypassing document validations for emergency DB rollback
 				frappe.db.set_value(
@@ -1796,7 +1816,7 @@ def _format_phone_number(phone_string):
 
 
 @frappe.whitelist()
-def save_project_draft(doc_data, html_content=None, files=None, docname=None):
+def save_project_draft(doc_data, html_content=None, files=None, docname=None, quick_fund=None):
 	"""
 	Saves or updates a Project Registration document as a draft (docstatus=0).
 	Optionally receives HTML content and saves it as {doc.name}.html file.
@@ -2434,6 +2454,8 @@ def save_project_draft(doc_data, html_content=None, files=None, docname=None):
 
 		# END OF EDIT — OJS | 2026-04-21 01:43 IST
 		# ============================================================
+		if quick_fund is not None:
+			save_quick_fund_drafts(doc.name, quick_fund)
 		return {"docname": doc.name}
 
 	except Exception as e:

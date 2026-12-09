@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 """
-Personal Development Fund (PDF) — the per-employee overhead fund, surfaced as a project.
+Professional Development Fund (PDF) — the per-employee overhead fund, surfaced as a project.
 
 **The implementation lives in `overhead_fund.py`.** PDF was the first overhead fund to get
 a screen; DPF (per department) followed, and the two differ only in which identifier the
@@ -206,7 +206,7 @@ def create_pdf_project_for_user(user, force=False):
 
 	return _mint(
 		project_no=project_no,
-		project_title=f"Personal Development Fund — {u.get('full_name') or user}",
+		project_title=f"Professional Development Fund — {u.get('full_name') or user}",
 		project_type="PDF",
 		fund_type="PDF",
 		scope_id=employee_id,
