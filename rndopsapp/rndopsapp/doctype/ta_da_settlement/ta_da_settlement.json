@@ -291,7 +291,7 @@
    "in_list_view": 1,
    "label": "Boarding and Lodging Status",
    "length": 500,
-   "options": "\nI was treated as a guest of a Government / an Institution and was allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was treated as a guest of a Government / an Institution and was allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was not treated as a guest of a Government / an Institution and was allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was not treated as a guest of a Govemment / an Institution and was not allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.",
+   "options": "\nI was treated as a guest of a Government / an Institution and was allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was treated as a guest of a Government / an Institution and was not allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was not treated as a guest of a Government / an Institution and was allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.\nI was not treated as a guest of a Govemment / an Institution and was not allowed free boarding and / or lodging at the expenses of that Government/ the Institution visited.",
    "reqd": 1
   },
   {
@@ -369,7 +369,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-07-15 17:14:58.134806",
+ "modified": "2026-12-11 16:12:50.778371",
  "modified_by": "Administrator",
  "module": "Rndopsapp",
  "name": "TA DA Settlement",
