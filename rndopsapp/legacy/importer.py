@@ -37,6 +37,59 @@ SOURCE_SYSTEMS = ("Proman", "R&D OPS")
 # employee id, 3-4 char initials, 3-digit serial.
 CODE_RE = re.compile(r"[A-Z0-9]{4}[A-Z]{3}[A-Z0-9]{4}\d{5}[A-Z0-9]{3,4}\d{3}")
 
+# Professional Development Fund workbooks carry no project code at all. They are named
+# after the PI and their employee id instead -- "CE-PDF-ADutta 222.xls",
+# "BSBE-PDF_C. Navin Gupta-1192 Reconciled.xls", "PDF_Himangshu Singh_1470.xls" -- and
+# Pragati holds one PDF project per employee (`pdf_employee_id`), so the employee id is
+# the whole join key. They are indexed under the synthetic code PDF<emp_id>.
+PDF_TYPE_CODE = "PDF"
+PDF_FILE_RE = re.compile(r"(?<![A-Za-z])PDF(?![A-Za-z])", re.IGNORECASE)
+PDF_CODE_RE = re.compile(r"^PDF(\d+)$")
+
+
+def _trailing_number(value):
+	numbers = re.findall(r"\d+", str(value or ""))
+	return int(numbers[-1]) if numbers else None
+
+
+def pdf_employee_id(file_name, index_employee_id=None, folder_path=None):
+	"""Employee id a PDF workbook belongs to, or None.
+
+	The number in the file name wins: it names the PI the account belongs to, while the
+	index's own Employee ID column is derived from the enclosing folder -- which is wrong
+	where a workbook was filed under someone else ("BM_426/CLE-PDF-SGumma_515.xls" is
+	S. Gumma's account, 515). Three names carry no number ("PDF_Arabin Kumar Dey.xls"),
+	and only for those does the folder ("AKD_835") decide.
+	"""
+	stem = os.path.splitext(str(file_name or ""))[0]
+	for candidate in (
+		_trailing_number(stem),
+		_trailing_number(index_employee_id),
+		_trailing_number(str(folder_path or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]),
+	):
+		if candidate:
+			return candidate
+	return None
+
+
+def pdf_code(employee_id):
+	return f"{PDF_TYPE_CODE}{int(employee_id)}"
+
+
+def decode_pdf_code(code):
+	"""Index slots for a synthetic PDF<emp_id> code, or None if `code` is not one."""
+	match = PDF_CODE_RE.match(str(code or ""))
+	if not match:
+		return None
+	return {
+		"dept": "",
+		"type_code": PDF_TYPE_CODE,
+		"agency": "",
+		"emp_id": int(match.group(1)),
+		"pi_initials": "",
+		"serial": 0,
+	}
+
 
 def _normalize_code(value):
 	return re.sub(r"[^A-Za-z0-9]", "", str(value or "")).upper()
@@ -86,6 +139,11 @@ def build_file_index(proman_index_path, rndops_index_path):
 		for row in _read_sheet(path, INDEX_SHEET):
 			file_name = row.get("Excel File Name")
 			code = extract_code(row.get("Project Number") or file_name)
+			if not code and PDF_FILE_RE.search(str(file_name or "")):
+				employee_id = pdf_employee_id(
+					file_name, row.get("Employee ID"), row.get("Folder Path")
+				)
+				code = pdf_code(employee_id) if employee_id else ""
 			rel_path = _rel_path(row.get("Folder Path"), file_name)
 			if not (code and rel_path):
 				continue
@@ -261,7 +319,7 @@ def rebuild_file_index(file_index, batch, warnings=None):
 			skipped_excluded += len(files)
 			continue
 
-		slots = decode_project_code(code)
+		slots = decode_project_code(code) or decode_pdf_code(code)
 		if slots is None:
 			skipped += len(files)
 			continue

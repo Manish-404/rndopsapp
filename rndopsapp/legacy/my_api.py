@@ -35,6 +35,7 @@ from rndopsapp.legacy.db_source import (
 )
 from rndopsapp.legacy.importer import (
 	build_fallback_index,
+	decode_pdf_code,
 	extract_code,
 	is_excluded_status,
 	resolve_code,
@@ -42,10 +43,11 @@ from rndopsapp.legacy.importer import (
 from rndopsapp.legacy.workbook import MAX_ROWS
 
 SOURCE_SYSTEMS = ("Proman", "R&D OPS")
+PDF_TITLE = "Professional Development Fund"
 
 # Bumped when the shape or the filtering of the cached payload changes, so that entries
 # written by the previous version expire immediately instead of serving stale listings.
-CACHE_PREFIX = "legacy_my_projects:v3"
+CACHE_PREFIX = "legacy_my_projects:v4"
 CACHE_TTL = 15 * 60
 
 
@@ -164,13 +166,16 @@ def _collect(source_system, employee_id, email_local_part, files_by_code):
 
 		# Codes the index knows about but the database has no record of -- either the
 		# database is down, or the project predates it. Listed anyway so the files stay
-		# reachable.
+		# reachable. The synthetic PDF<emp_id> code never has a database row: it is the
+		# PI's Professional Development Fund account, so it is labelled as one.
+		is_pdf = decode_pdf_code(code) is not None
 		projects.append(
 			{
 				"refNum": None,
 				"projectNumber": code,
 				"empId": employee_id,
-				"projectTitle": None,
+				"projectTitle": PDF_TITLE if is_pdf else None,
+				"projectCategory": PDF_TITLE if is_pdf else None,
 				"has_metadata": False,
 				"files": files,
 			}
