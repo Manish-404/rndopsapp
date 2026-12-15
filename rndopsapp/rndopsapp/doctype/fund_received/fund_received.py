@@ -391,7 +391,6 @@ def save_fund_received(doc_data, prjreg_title=None, project_reg=None):
 					if transaction.get("file_data") and transaction.get("file_name"):
 						# Save the file to MinIO
 						from rndopsapp.minio import get_rnd_file_service
-						import base64
 						
 						file_data_uri = transaction.get("file_data")
 						if file_data_uri.startswith("data:"):

@@ -295,7 +295,7 @@ def publish_message(topic, payload, doc_name, dlq_topic=None, key=None):
                     "originalTopic": topic,
                     "failedAt": datetime.utcnow().isoformat(),
                     "retryCount": MAX_RETRIES,
-                    "error": str(e) if 'e' in locals() else "Unknown Error",
+                    "error": str(last_error) if last_error else "Unknown Error",
                     "payload": payload
                 }
                 # Send to DLQ using the same key to keep it associated with the project
