@@ -1,0 +1,173 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-08-28 10:00:00.000000",
+ "description": "Flat index of every legacy Excel file, keyed by the project code embedded in its name. Unlike Legacy Project File, a row here does not require the project to have been migrated into Pragati -- this is what lets a PI find old projects that were never carried over.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "source_system",
+  "project_code",
+  "emp_id",
+  "serial",
+  "section_decoded",
+  "dept_slot",
+  "type_code",
+  "column_break_decoded",
+  "agency_slot",
+  "pi_initials",
+  "column_break_file",
+  "file_name",
+  "rel_path",
+  "file_ext",
+  "import_batch"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_system",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source System",
+   "options": "Proman\nR&D OPS",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "description": "The 23-char legacy project number extracted from the file name.",
+   "fieldname": "project_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Project Code",
+   "length": 30,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "description": "Employee id of the PI, taken from characters 12-16 of the project code. This is the column the 'My Old Project Excel' page filters on.",
+   "fieldname": "emp_id",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee ID",
+   "non_negative": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "description": "Per-PI running number -- the last 3 digits of the project code. Paired with Employee ID this identifies a project even when the padding slots in the file name disagree with the legacy database.",
+   "fieldname": "serial",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Serial",
+   "non_negative": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "section_decoded",
+   "fieldtype": "Section Break",
+   "label": "Decoded Project Code"
+  },
+  {
+   "description": "Characters 1-4 of the project code. Leading 'X's are padding for departments with short initials.",
+   "fieldname": "dept_slot",
+   "fieldtype": "Data",
+   "label": "Department Code",
+   "length": 10,
+   "read_only": 1
+  },
+  {
+   "description": "Characters 5-7 -- the project type. CNL/ICN consultancy, SPN sponsored, SUG start-up grant, OET/OEW/OEC training and other events.",
+   "fieldname": "type_code",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Type Code",
+   "length": 10,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_decoded",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Characters 8-11 -- the funding agency.",
+   "fieldname": "agency_slot",
+   "fieldtype": "Data",
+   "label": "Agency Code",
+   "length": 10,
+   "read_only": 1
+  },
+  {
+   "description": "The PI's initials, 3 or 4 characters, sitting between the employee id and the serial.",
+   "fieldname": "pi_initials",
+   "fieldtype": "Data",
+   "label": "PI Initials",
+   "length": 10,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "file_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "File Name",
+   "read_only": 1
+  },
+  {
+   "description": "Path relative to the source system's PROJECT root, forward-slashed.",
+   "fieldname": "rel_path",
+   "fieldtype": "Data",
+   "label": "Relative Path",
+   "length": 255,
+   "read_only": 1
+  },
+  {
+   "fieldname": "file_ext",
+   "fieldtype": "Data",
+   "label": "Extension",
+   "length": 10,
+   "read_only": 1
+  },
+  {
+   "fieldname": "import_batch",
+   "fieldtype": "Data",
+   "label": "Import Batch",
+   "length": 20,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-08-28 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rndopsapp",
+ "name": "Legacy File Index",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}
