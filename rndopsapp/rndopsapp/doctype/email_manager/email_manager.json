@@ -8,6 +8,7 @@
     "field_order": [
         "module",
         "enabled",
+        "notify_pending_action",
         "column_break_status",
         "template",
         "doc_status_section",
@@ -30,6 +31,14 @@
             "fieldtype": "Check",
             "in_list_view": 1,
             "label": "Enabled"
+        },
+        {
+            "default": "0",
+            "description": "A SEPARATE pipeline from the one above: emails only the single named Head / PI / Other PI / Mentor a document is currently pending with (never a role), for whichever of this DocType's workflow states that can be resolved to exactly one person. Which states qualify is fixed in code (rndopsapp.rndopsapp.email.pending_action.resolver), not configured here — this checkbox only turns that behavior on or off for this DocType. Also requires Pending Action Email Settings.enabled to be checked; see docs/email_manager/pending_action_implementation.md.",
+            "fieldname": "notify_pending_action",
+            "fieldtype": "Check",
+            "in_list_view": 1,
+            "label": "Notify Pending Approver"
         },
         {
             "fieldname": "column_break_status",

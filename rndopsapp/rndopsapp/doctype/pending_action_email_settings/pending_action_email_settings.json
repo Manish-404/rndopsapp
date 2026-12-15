@@ -1,0 +1,100 @@
+{
+	"actions": [],
+	"allow_rename": 0,
+	"creation": "2026-12-06 00:00:00.000000",
+	"description": "Kill switch and tunables for the pending-action notification pipeline (notifies the single named Head/PI/Other PI/Mentor/applicant a document is waiting on — never a whole role). See docs/email_manager/pending_action_notifications_plan.md.",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"enabled",
+		"dry_run",
+		"column_break_mode",
+		"frontend_base_url",
+		"limits_section",
+		"rate_limit_count",
+		"rate_limit_window_minutes",
+		"column_break_limits",
+		"disabled_doctypes"
+	],
+	"fields": [
+		{
+			"default": "0",
+			"description": "Master switch for pending-action emails (Head/PI/Other PI/Mentor/applicant-on-put-back). Independent of Email Manager's own per-doctype status-update emails and of the EMAIL_SENDING_ENABLED kill switch in email_config.py, both of which stay in effect underneath this one.",
+			"fieldname": "enabled",
+			"fieldtype": "Check",
+			"label": "Enabled"
+		},
+		{
+			"default": "1",
+			"description": "While checked, every pending-action event is still resolved and logged in Email Send Logs, but never published to RabbitMQ/Celery — nothing is queued to actually send. Turn off only after reviewing a run of dry-run logs.",
+			"fieldname": "dry_run",
+			"fieldtype": "Check",
+			"label": "Dry Run (log only, never queue for sending)"
+		},
+		{
+			"fieldname": "column_break_mode",
+			"fieldtype": "Column Break"
+		},
+		{
+			"description": "Optional. If set, the email's \"open this application\" link is built as <this value>/app/<doctype>/<name>. Left blank, every notification links to the generic https://pragati.iitg.ac.in/login page, matching every other existing Email Notification Template.",
+			"fieldname": "frontend_base_url",
+			"fieldtype": "Data",
+			"label": "Frontend Base URL"
+		},
+		{
+			"fieldname": "limits_section",
+			"fieldtype": "Section Break",
+			"label": "Safety Limits"
+		},
+		{
+			"default": "500",
+			"description": "Circuit breaker: if more pending-action notifications than this are created within the window below, further ones in that window are logged as Skipped and an Error Log entry is written. Guards against a resolver bug silently fanning out, the same class of incident documented in docs/email_manager/implementation.md §5.",
+			"fieldname": "rate_limit_count",
+			"fieldtype": "Int",
+			"label": "Max Notifications per Window"
+		},
+		{
+			"default": "10",
+			"fieldname": "rate_limit_window_minutes",
+			"fieldtype": "Int",
+			"label": "Window (minutes)"
+		},
+		{
+			"fieldname": "column_break_limits",
+			"fieldtype": "Column Break"
+		},
+		{
+			"description": "One DocType name per line. Pending-action emails are skipped entirely for these doctypes even while Enabled is checked — an escape hatch for a single doctype misbehaving without having to disable the whole pipeline.",
+			"fieldname": "disabled_doctypes",
+			"fieldtype": "Small Text",
+			"label": "Disabled DocTypes"
+		}
+	],
+	"grid_page_length": 50,
+	"index_web_pages_for_search": 1,
+	"issingle": 1,
+	"links": [],
+	"modified": "2026-12-06 00:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "Rndopsapp",
+	"name": "Pending Action Email Settings",
+	"naming_rule": "Expression",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 0,
+			"email": 0,
+			"print": 1,
+			"read": 1,
+			"role": "System Manager",
+			"share": 0,
+			"write": 1
+		}
+	],
+	"row_format": "Dynamic",
+	"sort_field": "modified",
+	"sort_order": "DESC",
+	"states": [],
+	"track_changes": 1
+}

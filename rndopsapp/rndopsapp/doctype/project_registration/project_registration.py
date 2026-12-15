@@ -406,6 +406,15 @@ def _submit_project_registration(docname, comment=None):
 		doc.submit()
 		# END MKY
 
+		# workflow_state was written to the DB before submit(), so the doc_events
+		# hook sees no transition. Tell the pending-action notifier directly.
+		from rndopsapp.rndopsapp.email.pending_action.notifier import notify_state_write
+
+		notify_state_write(
+			"Project Registration", docname, next_state,
+			trigger_source="Workflow", old_state=current_state,
+		)
+
 		# Keep the submitter's comment on the document's timeline (same format as
 		# handle_dynamic_workflow_action).
 		comment = (comment or "").strip()

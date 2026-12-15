@@ -1369,6 +1369,24 @@ def save_icss_repair_replacement_data(data):
 # ---------------------------------------------------------------------------
 
 
+def _icss_workflow_roles(doc):
+    """
+    Session user's roles for matching workflow transitions on this indent.
+
+    At 'Pending Other PI' the 'Other PI' role follows the assignment: any
+    permanent employee can be picked as Other PI, so the assigned one gets it
+    for this indent and everyone else (except System Manager) does not.
+    """
+    roles = set(frappe.get_roles(frappe.session.user))
+    if doc.workflow_state == "Pending Other PI":
+        assigned_pi = (doc.get("icss_other_pi_id") or "").lower()
+        if assigned_pi == (frappe.session.user or "").lower():
+            roles.add("Other PI")
+        else:
+            roles.discard("Other PI")
+    return list(roles)
+
+
 @frappe.whitelist()
 def get_icss_workflow_actions(docname):
     """
@@ -1379,7 +1397,7 @@ def get_icss_workflow_actions(docname):
     """
     doc = frappe.get_doc(DOCTYPE, docname)
     current_state = doc.workflow_state or "Draft"
-    user_roles = frappe.get_roles(frappe.session.user)
+    user_roles = _icss_workflow_roles(doc)
 
     workflow_name = frappe.db.get_value(
         "Workflow", {"document_type": DOCTYPE, "is_active": 1}, "name"
@@ -1466,7 +1484,7 @@ def perform_icss_action(docname, action, extra_data=None):
 
         doc = frappe.get_doc(DOCTYPE, docname)
         current_state = doc.workflow_state or "Draft"
-        user_roles = frappe.get_roles(frappe.session.user)
+        user_roles = _icss_workflow_roles(doc)
 
         # The Other-PI step is scoped to the specifically-assigned PI — the
         # 'Permanent Employee' role on the transition is not enough on its own.

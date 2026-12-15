@@ -169,14 +169,33 @@ def send_status_email(self, log_name: str, to_addresses: list[str], subject: str
             },
         )
 
-    ok = send_email_with_password(
+    result = send_email_with_password(
         to_address=", ".join(to_addresses),
         subject=subject,
         description=html_body,
         html=True,
     )
 
-    if not ok:
+    # "skipped" (EMAIL_SENDING_ENABLED=False) is NOT success — nothing was
+    # actually sent. Previously send_email_with_password returned a bool and
+    # both "sent" and "skipped" came back True, so this row was recorded as
+    # Success/Delivered even though no email left the process. Recorded as
+    # its own terminal status instead of retried, since retrying can't change
+    # a kill-switch setting.
+    if result == "skipped":
+        _write_log(
+            log_name,
+            {
+                "status": "Skipped",
+                "attempt_number": attempt,
+                "retry_count": self.request.retries,
+                "final_result": "EMAIL_SENDING_ENABLED is False — not sent",
+                "error_message": "",
+            },
+        )
+        return {"status": "skipped", "log_name": log_name}
+
+    if result == "failed":
         if self.request.retries >= self.max_retries:
             # send_email_with_password already logged the real traceback via
             # frappe.log_error — point at that instead of duplicating it here.

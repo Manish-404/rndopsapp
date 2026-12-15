@@ -10,7 +10,7 @@ from rndopsapp.rndopsapp.email.email_config import (
 )
 
 
-def send_email_with_password(to_address: str, subject: str, description: str, html: bool = False) -> bool:
+def send_email_with_password(to_address: str, subject: str, description: str, html: bool = False) -> str:
     """
     Send an email from prorndadmin@iitg.ac.in via Microsoft 365 Exchange Online,
     using basic auth over STARTTLS.
@@ -22,15 +22,32 @@ def send_email_with_password(to_address: str, subject: str, description: str, ht
         html        : if True, sends description as text/html; otherwise text/plain
 
     Returns:
-        bool: True if sent successfully, False otherwise
+        str: "sent", "skipped" (EMAIL_SENDING_ENABLED is False — nothing was
+        attempted), or "failed". Previously this returned a bool with True
+        covering both "sent" and "skipped" — callers (celery_app.py) then
+        recorded "Success"/"Delivered" for a notification that was never
+        actually sent. Kept as a 3-way string, not two bools, so a caller
+        can't silently go back to treating "skipped" as truthy-success.
     """
+    # One email, one recipient: refuse anything that is not exactly one address,
+    # whatever the caller passes (lists joined with commas, ";", spaces, ...).
+    import re
+    if not re.fullmatch(r"[^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+", (to_address or "").strip()):
+        import frappe
+
+        frappe.log_error(
+            f"Refused to send '{subject}': to_address must be exactly one email address, got {to_address!r}",
+            "send_email_with_password: not a single recipient",
+        )
+        return "failed"
+
     if not EMAIL_SENDING_ENABLED:
         import frappe
 
         frappe.logger("email").info(
             f"Email sending disabled (EMAIL_SENDING_ENABLED=False) — skipped '{subject}' to {to_address}"
         )
-        return True
+        return "skipped"
 
     try:
         msg = EmailMessage()
@@ -55,10 +72,10 @@ def send_email_with_password(to_address: str, subject: str, description: str, ht
         finally:
             server.quit()
 
-        return True
+        return "sent"
 
     except Exception:
         import frappe
 
         frappe.log_error(frappe.get_traceback(), "send_email_with_password failed")
-        return False
+        return "failed"
