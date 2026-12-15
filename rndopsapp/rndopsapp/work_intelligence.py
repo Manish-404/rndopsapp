@@ -66,7 +66,7 @@ MAX_PAGE_SIZE = 100
 USUAL_TIERS = ("primary", "secondary")
 # New forms listed in every staff user's modules (when their role has a step on the form)
 # until staff build up history on them; remove a form once it is handled regularly.
-ALWAYS_LISTED = ("Vendor Payment",)
+ALWAYS_LISTED = ("Vendor Payment", "Project Staff Extension")
 
 # Shown with a record when the form has the field.
 DETAIL_FIELDS = ("project_no", "project_number", "project_title", "project_name", "applicant_name")
