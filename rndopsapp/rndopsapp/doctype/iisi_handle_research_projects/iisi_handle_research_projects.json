@@ -1,0 +1,124 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "format:{DD}{MM}{YY}{###}",
+ "creation": "2026-12-04 13:01:24.170193",
+ "description": "IISI HR Staff Handled Research projects will be indicated with the Green color in Salary module Payroll",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "research_indicator",
+  "project_number",
+  "old_project_no",
+  "whome_do_you_want_to_show_this",
+  "select_color_to_highlight",
+  "project_category",
+  "title",
+  "description"
+ ],
+ "fields": [
+  {
+   "description": "Payroll Indicator for research in IISI staff Salary Processing",
+   "fieldname": "research_indicator",
+   "fieldtype": "Section Break",
+   "label": "Payroll Highlight"
+  },
+  {
+   "fieldname": "project_number",
+   "fieldtype": "Link",
+   "label": "Project Number",
+   "options": "Project Registration",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "old_project_no",
+   "fieldtype": "Data",
+   "label": "Old Project No.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "whome_do_you_want_to_show_this",
+   "fieldtype": "Select",
+   "label": "Whom do you want to show this?",
+   "options": "IISI HR Staff\nR&D HR Staff"
+  },
+  {
+   "fieldname": "select_color_to_highlight",
+   "fieldtype": "Color",
+   "label": "Select Color to Highlight"
+  },
+  {
+   "fieldname": "project_category",
+   "fieldtype": "Data",
+   "label": "Project Category"
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "in_list_view": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-10 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rndopsapp",
+ "name": "IISI handle research Projects",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "All_ProRnd_User",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Administrator",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "staff, RnD",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

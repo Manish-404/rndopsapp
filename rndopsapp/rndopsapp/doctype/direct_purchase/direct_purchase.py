@@ -874,12 +874,15 @@ def perform_direct_purchase_action(docname, action, extra_data=None):
 		if state_doc and state_doc.doc_status == "1" and doc.docstatus == 0:
 			print("[ACTION] Submitting document...")
 			doc.submit()
+			bypassed_hooks = False
 		elif state_doc and state_doc.doc_status == "2" and doc.docstatus != 2:
 			print("[ACTION] Cancelling document...")
 			doc.cancel()
+			bypassed_hooks = False
 		else:
 			print("[ACTION] Updating workflow_state via db.set_value (bypassing Frappe workflow sandbox)...")
 			frappe.db.set_value("Direct Purchase", docname, "workflow_state", next_state)
+			bypassed_hooks = True
 
 			# Since db.set_value does NOT trigger on_update hooks,
 			# manually call the Kafka publishing hook. Each Kafka Commit Staging row carries its
@@ -893,6 +896,27 @@ def perform_direct_purchase_action(docname, action, extra_data=None):
 				check_workflow_and_publish(doc)
 
 		frappe.db.commit()
+
+		# Pending Action Email: only the db.set_value branch above bypasses
+		# doc_events entirely. doc.submit() already ran on_submit, which
+		# hooks.py wires to the same pipeline (T1) — calling this again for
+		# that branch would double-enqueue the same transition under two
+		# different trigger sources. doc.cancel() needs no call either:
+		# "Cancelled" is never a state resolver.py resolves a recipient for.
+		if bypassed_hooks:
+			try:
+				from rndopsapp.rndopsapp.email.pending_action.notifier import notify_state_write
+
+				notify_state_write(
+					"Direct Purchase",
+					docname,
+					new_state=next_state,
+					trigger_source="Direct Purchase Action",
+					old_state=current_state,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "Pending Action Email: notify_state_write call failed")
+
 		print(f"--- [END] perform_direct_purchase_action SUCCESS ---\n")
 
 		return {

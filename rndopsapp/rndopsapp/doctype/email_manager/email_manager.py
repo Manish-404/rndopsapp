@@ -13,6 +13,10 @@ class EmailManager(Document):
 		self._clear_cache()
 
 	def _clear_cache(self):
+		from rndopsapp.rndopsapp.email.pending_action.notifier import (
+			clear_pending_action_doctypes_cache,
+		)
 		from rndopsapp.rndopsapp.email.workflow_monitor import clear_config_cache
 
 		clear_config_cache()
+		clear_pending_action_doctypes_cache()
