@@ -1,0 +1,24 @@
+{
+    "title": "Pragati Chat",
+    "icon": "octicon octicon-comment-discussion",
+    "creation": "2026-12-15 12:00:00.000000",
+    "docstatus": 0,
+    "doctype": "Page",
+    "idx": 0,
+    "modified": "2026-12-15 12:00:00.000000",
+    "modified_by": "Administrator",
+    "module": "Rndopsapp",
+    "name": "pragati-chat",
+    "owner": "Administrator",
+    "page_name": "pragati-chat",
+    "roles": [
+        {
+            "role": "System Manager"
+        },
+        {
+            "role": "staff, RnD"
+        }
+    ],
+    "standard": "Yes",
+    "system_page": 0
+}

@@ -28,10 +28,14 @@ TIMEOUT_SECONDS = 15
 # Tables/columns that hold credentials or live sessions. Matched anywhere in the SQL text.
 BLOCKED_TERMS = (
 	"__auth", "tabsessions", "tabtoken cache", "tabsocial login keys",
-	"taboauth", "tabuser social login", "api_secret", "tabemail account", "tabaccess log",
+	"taboauth", "tabuser social login", "api_secret", "tabemail account", "tabaccess log", "tabapp secret",
 )
 # Columns redacted in results even if selected indirectly (e.g. via SELECT *).
-REDACT_COLUMN = re.compile(r"(pass(word)?|secret|token|api_key|private_key)", re.I)
+REDACT_COLUMN = re.compile(
+	r"(pass(word)?|secret|token|api_key|private_key"
+	r"|contact|(^|_)(pan|aadhaa?r\w*|phone\w*|mobile\w*|account_number|ifsc\w*|date_of_birth|dob))",
+	re.I,
+)
 
 FORBIDDEN_WORDS = re.compile(
 	r"\b(into|outfile|dumpfile|load_file|for\s+update|lock\s+in\s+share\s+mode|sleep|benchmark|"
@@ -78,6 +82,12 @@ def _validate(sql):
 def run_readonly_query(sql, limit=DEFAULT_ROWS):
 	"""Run one SELECT and return {columns, rows, row_count, truncated}."""
 	_require_system_manager()
+	return execute_readonly(sql, limit)
+
+
+def execute_readonly(sql, limit=DEFAULT_ROWS):
+	"""The validated, read-only runner behind run_readonly_query. It does NOT check the caller's
+	role - every caller (the whitelisted endpoint above, the Pragati chatbot) must do that first."""
 	limit = max(1, min(int(limit or DEFAULT_ROWS), MAX_ROWS))
 	sql = _validate(sql)
 	_audit("query", sql)
