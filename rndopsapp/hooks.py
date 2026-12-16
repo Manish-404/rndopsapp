@@ -191,6 +191,11 @@ doc_events = {
 			"rndopsapp.rndopsapp.activity_logger.log_workflow_transition",
 			"rndopsapp.external_auth.log_impersonated_action",
 			"rndopsapp.rndopsapp.email.workflow_monitor.on_workflow_state_change",
+			# Pending Action Email: notifies the single named Head/PI/Other
+			# PI/Mentor a document is now pending with — a separate pipeline
+			# from workflow_monitor's own owner-status emails above. See
+			# docs/email_manager/pending_action_notifications_plan.md.
+			"rndopsapp.rndopsapp.email.pending_action.notifier.on_workflow_state_change",
 		],
 		# Submittable doctypes (Project Registration, Reimbursement, ...) route
 		# every save AFTER docstatus becomes 1 through this event instead of
@@ -201,6 +206,7 @@ doc_events = {
 			"rndopsapp.rndopsapp.commitPayment.check_workflow_and_publish",
 			"rndopsapp.rndopsapp.activity_logger.record_workflow_action_comment",
 			"rndopsapp.rndopsapp.email.workflow_monitor.on_workflow_state_change",
+			"rndopsapp.rndopsapp.email.pending_action.notifier.on_workflow_state_change",
 		],
 		"after_insert": [
 			"rndopsapp.rndopsapp.role_delegation.context.record_write",
@@ -217,6 +223,7 @@ doc_events = {
 			"rndopsapp.rndopsapp.activity_logger.record_workflow_action_comment",
 			"rndopsapp.external_auth.log_impersonated_action",
 			"rndopsapp.rndopsapp.email.workflow_monitor.on_workflow_state_change",
+			"rndopsapp.rndopsapp.email.pending_action.notifier.on_workflow_state_change",
 		],
 		"on_cancel": [
 			"rndopsapp.rndopsapp.role_delegation.context.record_write",

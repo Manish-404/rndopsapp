@@ -181,18 +181,27 @@ def _already_notified(doctype: str, docname: str, new_state: str) -> bool:
     (doctype, docname, new_status) transition that is Pending/Retrying/
     Success — a Failed row is left alone so it can be manually retried
     without silently blocking a fresh notification forever.
+
+    notification_type excludes "Pending Action" / "Returned": those rows
+    belong to the separate pending-action pipeline
+    (rndopsapp.rndopsapp.email.pending_action), which notifies the single
+    named Head/PI/Other PI/Mentor/applicant a document is pending with. They
+    share this doctype as their audit trail but must never suppress (or be
+    suppressed by) this owner-status-update pipeline's own dedupe check.
     """
-    return bool(
-        frappe.db.exists(
-            "Email Send Logs",
-            {
-                "reference_doctype": doctype,
-                "reference_name": docname,
-                "new_status": new_state,
-                "status": ["in", ["Pending", "Retrying", "Success"]],
-            },
-        )
+    notification_types = frappe.get_all(
+        "Email Send Logs",
+        filters={
+            "reference_doctype": doctype,
+            "reference_name": docname,
+            "new_status": new_state,
+            "status": ["in", ["Pending", "Retrying", "Success"]],
+        },
+        pluck="notification_type",
     )
+    # Filtered here rather than with a SQL "not in": rows logged before the
+    # notification_type column existed hold NULL, which NOT IN never matches.
+    return any(t not in ("Pending Action", "Returned") for t in notification_types)
 
 
 # ---------------------------------------------------------------------------

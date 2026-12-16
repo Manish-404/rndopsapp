@@ -340,7 +340,7 @@ def save_po_commit_adjustment_data(data):
 			doc.insert(ignore_mandatory=True)
 
 		# ---- resolve project context and fetch existing transactions once ----
-		_, project_no  = _resolve_po_context(doc.purchase_order_number)
+		_dp_name, project_no = _resolve_po_context(doc.purchase_order_number)
 		project_number = get_project_number(project_no) if project_no else ""
 		account_head_id = (
 			frappe.db.get_value("Budget Head", doc.account_head, "id")

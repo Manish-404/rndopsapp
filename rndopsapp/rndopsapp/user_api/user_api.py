@@ -10,6 +10,8 @@ Endpoints:
   - get_user_fields(doc_name=None)        : metadata + prefill + link options
   - save_user_data(data)                  : create or update a User
   - get_user_list(filters=None, limit=100): paginated list of Users
+  - get_users_created_by(user=None, start=0, page_length=20)
+                                          : Users registered by the given user
   - delete_user(docname)                  : delete a User
 """
 
@@ -17,6 +19,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 
 
 # ---------------------------------------------------------------------------
@@ -311,6 +314,133 @@ def get_user_list(filters=None, limit=100):
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "User List Error")
 		return {"status": "error", "message": str(e)}
+
+
+# studentdetails_ columns returned with a user. PAN, Aadhaar and bank details are
+# deliberately left out of this list endpoint.
+STUDENT_DETAIL_FIELDS = [
+	"name", "owner", "student_id", "email_id", "roll_no", "pi_employee_id",
+	"project_number", "designation_or_program", "department_id",
+	"basic", "hra", "hostel", "medical_allowance", "medical_deduction", "transport_allowance",
+	"dob", "gender", "contact_number", "permanent_address", "present_address",
+	"blood_group", "father_name", "marital_status", "citizenship", "creation", "modified",
+]
+
+
+def _with_project_info(rows):
+	"""Add project_no / project_title; project_number holds the Project Registration name."""
+	names = list({r.project_number for r in rows if r.project_number})
+	projects = {}
+	if names:
+		projects = {
+			p.name: p
+			for p in frappe.get_all(
+				"Project Registration",
+				filters={"name": ["in", names]},
+				fields=["name", "project_no", "project_title"],
+			)
+		}
+	for r in rows:
+		project = projects.get(r.project_number) or {}
+		r["project_no"] = project.get("project_no")
+		r["project_title"] = project.get("project_title")
+	return rows
+
+
+@frappe.whitelist()
+def get_users_created_by(user=None, start=0, page_length=20):
+	"""
+	Users registered by one person: those whose `owner` is that user, plus the
+	students they added in `studentdetails_`. Each user carries a
+	`student_details` list (empty for non-students). Rows whose student has no
+	User account are returned in `unlinked_student_details`.
+
+	user: the current login user, as passed by the frontend. Defaults to the
+	      session user; only a System Manager may ask for someone else's.
+	start: offset of the first record (0 = first page).
+	page_length: records per page; 0 returns all of them.
+	"""
+	session_user = frappe.session.user
+	creator = (user or "").strip() or session_user
+	if creator.lower() != session_user.lower() and "System Manager" not in frappe.get_roles(session_user):
+		frappe.throw(_("You can only view users registered by you."), frappe.PermissionError)
+
+	start = max(cint(start), 0)
+	page_length = max(cint(page_length), 0)
+	added_rows = frappe.get_all(
+		"studentdetails_", filters={"owner": creator}, fields=STUDENT_DETAIL_FIELDS, order_by="creation desc"
+	)
+	added_ids = list({r.student_id for r in added_rows if r.student_id})
+	linked = (
+		frappe.get_all("User", filters={"username": ["in", added_ids]}, fields=["name", "username"])
+		if added_ids else []
+	)
+	names = set(frappe.get_all("User", filters={"owner": creator}, pluck="name"))
+	names.update(u.name for u in linked)
+	names.discard(creator)
+	filters = {"name": ["in", list(names) or [""]]}
+
+	users = frappe.get_all(
+		"User",
+		filters=filters,
+		fields=[
+			"name", "email", "username", "full_name", "first_name", "middle_name", "last_name",
+			"enabled", "user_type", "employee_id", "empclass", "department_name", "designation_name",
+			"piheadmentor_user_id", "role_profile_name", "gender", "birth_date", "phone",
+			"mobile_no", "user_image", "last_login", "last_active", "owner", "creation", "modified",
+		],
+		order_by="creation desc, name asc",
+		limit_start=start,
+		limit_page_length=page_length,
+	)
+
+	# Resolve link ids to readable labels and attach roles, in one query each.
+	departments = dict(frappe.get_all("Department_prornd", fields=["name", "dept_name"], as_list=True))
+	classes = dict(frappe.get_all("EmployeeClass_prornd", fields=["name", "empclass_name"], as_list=True))
+	roles = {}
+	if users:
+		for row in frappe.get_all(
+			"Has Role",
+			filters={"parenttype": "User", "parent": ["in", [u.name for u in users]]},
+			fields=["parent", "role"],
+			order_by="role asc",
+		):
+			roles.setdefault(row.parent, []).append(row.role)
+
+	# Rows the creator added, plus a student's own profile row.
+	details = {}
+	usernames = [u.username for u in users if u.username]
+	if usernames:
+		own_names = {u.username.lower(): u.name for u in users if u.username}
+		for row in _with_project_info(frappe.get_all(
+			"studentdetails_",
+			filters={"student_id": ["in", usernames]},
+			fields=STUDENT_DETAIL_FIELDS,
+			order_by="creation desc",
+		)):
+			key = (row.student_id or "").lower()
+			if row.owner in (creator, own_names.get(key)):
+				details.setdefault(key, []).append(row)
+
+	for u in users:
+		u["student_details"] = details.get((u.username or "").lower(), [])
+		u["department_label"] = departments.get(u.department_name) or u.department_name
+		u["empclass_label"] = classes.get(u.empclass) or u.empclass
+		u["roles"] = roles.get(u.name, [])
+
+	total = len(names)
+	have_account = {(u.username or "").lower() for u in linked}
+	unlinked = _with_project_info([r for r in added_rows if (r.student_id or "").lower() not in have_account])
+	return {
+		"status": "success",
+		"owner": creator,
+		"data": users,
+		"unlinked_student_details": unlinked,
+		"total_count": total,
+		"start": start,
+		"page_length": page_length,
+		"has_more": start + len(users) < total,
+	}
 
 
 @frappe.whitelist()

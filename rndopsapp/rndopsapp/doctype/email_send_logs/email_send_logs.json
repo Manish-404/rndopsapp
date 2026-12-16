@@ -21,6 +21,14 @@
         "task_id",
         "attempt_number",
         "retry_count",
+        "pending_action_section",
+        "notification_type",
+        "recipient_user",
+        "stage",
+        "column_break_pending_action",
+        "trigger_source",
+        "event_key",
+        "remarks",
         "status_section",
         "status",
         "final_result",
@@ -115,6 +123,56 @@
             "label": "Retry Count"
         },
         {
+            "description": "The owner-status-update pipeline (workflow_monitor.py, Email Manager config) leaves this blank. Set only by the pending-action pipeline (rndopsapp.rndopsapp.email.pending_action), which notifies the single named Head/PI/Other PI/Mentor/applicant a document is pending with — never a role.",
+            "fieldname": "pending_action_section",
+            "fieldtype": "Section Break",
+            "label": "Pending Action"
+        },
+        {
+            "fieldname": "notification_type",
+            "fieldtype": "Select",
+            "in_standard_filter": 1,
+            "label": "Notification Type",
+            "options": "\nStatus Update\nPending Action\nReturned"
+        },
+        {
+            "description": "The single resolved person this notification is for — never a role.",
+            "fieldname": "recipient_user",
+            "fieldtype": "Link",
+            "in_list_view": 1,
+            "label": "Recipient User",
+            "options": "User"
+        },
+        {
+            "description": "The workflow state the document was pending in (or put back to) when this notification was created.",
+            "fieldname": "stage",
+            "fieldtype": "Data",
+            "label": "Stage"
+        },
+        {
+            "fieldname": "column_break_pending_action",
+            "fieldtype": "Column Break"
+        },
+        {
+            "fieldname": "trigger_source",
+            "fieldtype": "Select",
+            "label": "Trigger Source",
+            "options": "\nWorkflow\nPut Back\nAdmin Override\nDirect Purchase Action"
+        },
+        {
+            "description": "sha1(doctype|name|state|recipient|event_ref) — used by the pending-action pipeline to avoid emailing the same person for the same pending event twice. Checked with frappe.db.exists before a row is created, NOT a DB-level unique constraint: this doctype already has rows (the pre-existing status-update pipeline) that leave this blank, so a unique index would collide on them.",
+            "fieldname": "event_key",
+            "fieldtype": "Data",
+            "in_standard_filter": 1,
+            "label": "Event Key"
+        },
+        {
+            "description": "Put Back reason, or the latest actor comment, included in the email body.",
+            "fieldname": "remarks",
+            "fieldtype": "Small Text",
+            "label": "Remarks"
+        },
+        {
             "fieldname": "status_section",
             "fieldtype": "Section Break",
             "label": "Status"
@@ -126,7 +184,7 @@
             "in_list_view": 1,
             "in_standard_filter": 1,
             "label": "Status",
-            "options": "Pending\nRetrying\nSuccess\nFailed"
+            "options": "Pending\nRetrying\nSuccess\nFailed\nSkipped\nSuperseded"
         },
         {
             "fieldname": "final_result",

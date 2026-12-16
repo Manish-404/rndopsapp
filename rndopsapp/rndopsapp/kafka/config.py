@@ -145,6 +145,12 @@ PRODUCER_LINGER_MS = 10  # Small batch window for better throughput
 
 # --- CONSUMER CONFIGURATION ---
 CONSUMER_GROUP_ID = 'rndopsapp-consumer-group-v2'
+# A server with its own database needs its own group (set in local_settings.py),
+# otherwise it shares partitions with other servers and takes their messages.
+try:
+    from rndopsapp.local_settings import CONSUMER_GROUP_ID  # noqa: F811
+except ImportError:
+    pass
 CONSUMER_AUTO_OFFSET_RESET = 'earliest'
 CONSUMER_ENABLE_AUTO_COMMIT = True
 CONSUMER_AUTO_COMMIT_INTERVAL_MS = 5000

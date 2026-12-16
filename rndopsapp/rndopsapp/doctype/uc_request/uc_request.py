@@ -422,9 +422,10 @@ def _notify_applicant(doc):
 	</table>
 	<p>Regards,<br>R&amp;D Section, IIT Guwahati</p>
 	"""
-	if not send_email_with_password(
+	result = send_email_with_password(
 		owner, f"[Pragati] UC Request {doc.name} — signed UC available", body, html=True
-	):
+	)
+	if result == "failed":
 		frappe.throw(_("The notification email could not be sent. Please try again."))
 	return owner
 

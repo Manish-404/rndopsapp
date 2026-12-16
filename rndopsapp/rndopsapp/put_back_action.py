@@ -223,7 +223,7 @@ def set_put_back_workflow_state(doctype, docname, state, username, comment=None)
 		# records with comment_type "Workflow" — it never reads the Activity Log doctype,
 		# so the entry has to be a Comment to actually show up there.
 		reason_text = f" | Reason: {comment}" if comment else ""
-		frappe.get_doc({
+		workflow_comment = frappe.get_doc({
 			"doctype": "Comment",
 			"comment_type": "Workflow",
 			"reference_doctype": doctype,
@@ -243,10 +243,11 @@ def set_put_back_workflow_state(doctype, docname, state, username, comment=None)
 				"content": f"{PUT_BACK_TAG}{comment}",
 			}).insert(ignore_permissions=True)
 
+		registry_doc = None
 		if register:
 			owner = frappe.db.get_value(doctype, docname, "owner")
 			owner_info = frappe.db.get_value("User", owner, ["full_name", "email"], as_dict=True) or {}
-			frappe.get_doc({
+			registry_doc = frappe.get_doc({
 				"doctype": "Put Back Registry",
 				"project_no": project_no,
 				"reference_doctype": doctype,
@@ -265,6 +266,28 @@ def set_put_back_workflow_state(doctype, docname, state, username, comment=None)
 			}).insert(ignore_permissions=True)
 
 		frappe.db.commit()
+
+		# Pending Action Email: tell whoever the document now waits on (the
+		# owner if it went back to Draft/an applicant-facing state, otherwise
+		# the new Head/PI/Other PI/Mentor) — after the commit above, since
+		# notify_put_back's own enqueue only fires on a later commit anyway,
+		# and the write it's reporting on must already be durable. Never
+		# raises: failure here must not turn a successful put back into an
+		# error response.
+		try:
+			from rndopsapp.rndopsapp.email.pending_action.notifier import notify_put_back
+
+			notify_put_back(
+				doctype,
+				docname,
+				from_state=prev_state,
+				to_state=state,
+				put_back_by=username,
+				reason=comment,
+				audit_ref=(registry_doc.name if registry_doc else workflow_comment.name),
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "Pending Action Email: notify_put_back call failed")
 
 		return {
 			"status": "success",

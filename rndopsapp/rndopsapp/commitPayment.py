@@ -446,8 +446,30 @@ def _get_salary_gap_for_month(staff_doc, yyyy_month):
     if gap_days == 0:
         return None
 
-    payable_days = total_days - gap_days
-    latest_basic_salary = flt(tenures[-1].get("pstd_basic_salary"))
+    # Every day of the month covered by any tenure is payable, both before and after
+    # the gap, each at that tenure's own basic salary (latest joining wins on overlap).
+    payable_ranges = []
+    payable_days = 0
+    prorated_salary = 0.0
+    for offset in range(total_days):
+        day = month_start + timedelta(days=offset)
+        covering = [
+            t for t in tenures
+            if getdate(t.get("pstd_joining_date")) <= day <= getdate(t.get("pstd_term_completion_date"))
+        ]
+        if not covering:
+            continue
+
+        basic_salary = flt(covering[-1].get("pstd_basic_salary"))
+        payable_days += 1
+        prorated_salary += basic_salary / total_days
+
+        last = payable_ranges[-1] if payable_ranges else None
+        if last and last["basic_salary"] == basic_salary and getdate(last["to"]) == day - timedelta(days=1):
+            last["to"] = str(day)
+            last["days"] += 1
+        else:
+            payable_ranges.append({"from": str(day), "to": str(day), "days": 1, "basic_salary": basic_salary})
 
     return {
         "has_gap": True,
@@ -455,7 +477,8 @@ def _get_salary_gap_for_month(staff_doc, yyyy_month):
         "gap_ranges": gap_ranges,
         "total_days_in_month": total_days,
         "payable_days": payable_days,
-        "prorated_basic_salary": round(latest_basic_salary * payable_days / total_days, 2),
+        "payable_ranges": payable_ranges,
+        "prorated_basic_salary": round(prorated_salary, 2),
     }
 
 
@@ -1000,7 +1023,13 @@ def salary_payment_data(ps_emp_id, yyyy_month=None):
         )
 
         staff_doc = latest_record["staff_doc"]
-        salary_gap = _get_salary_gap_for_month(staff_doc, yyyy_month)
+        # Staff-level values added to every record returned below.
+        ta = (staff_doc.get("ps_ta") or "").strip()
+        staff_salary_fields = {
+            "salary_gap": _get_salary_gap_for_month(staff_doc, yyyy_month),
+            "ps_ta": ta,
+            "ps_ta_amount": flt(staff_doc.get("ps_ta_amount")) if ta == "Yes" else 0,
+        }
         scr_id = staff_doc.get("scr_id")
         project_no = staff_doc.get("project_no")
         interview_id = None
@@ -1028,7 +1057,7 @@ def salary_payment_data(ps_emp_id, yyyy_month=None):
                     channel_id=_MM_SALARY_CHANNEL,
                 )
                 for record in fallback_result:
-                    record["salary_gap"] = salary_gap
+                    record.update(staff_salary_fields)
                 return fallback_result
 
             print(f"[SALARY_PAYMENT_DATA] [{ps_emp_id}] No matching Recruitment Adhoc Contractual and no approved Miscellaneous Commit — returning error")
@@ -1103,7 +1132,7 @@ def salary_payment_data(ps_emp_id, yyyy_month=None):
                     for key, value in record.items()
                     if key != "projectNumber"
                 })
-                filtered_record["salary_gap"] = salary_gap
+                filtered_record.update(staff_salary_fields)
                 _annotate_commit_record(filtered_record, payable=payable)
                 collected.append(filtered_record)
             return collected
@@ -1126,7 +1155,7 @@ def salary_payment_data(ps_emp_id, yyyy_month=None):
             )
             if stored_amount:
                 stored = _stored_commit_record(project_no, recruitment_doc_name, stored_amount, stored_status)
-                stored["salary_gap"] = salary_gap
+                stored.update(staff_salary_fields)
                 filtered_records = [stored]
 
         print(f"[SALARY_PAYMENT_DATA] [{ps_emp_id}] Returning {len(filtered_records)} filtered record(s)")
@@ -3299,7 +3328,7 @@ def set_workflow_state(
             )
 
         reason_text = f" | Reason: {comment}" if comment else ""
-        frappe.get_doc({
+        override_comment = frappe.get_doc({
             "doctype": "Comment",
             "comment_type": "Workflow",
             "reference_doctype": doctype,
@@ -3312,6 +3341,24 @@ def set_workflow_state(
         }).insert(ignore_permissions=True)
 
         frappe.db.commit()
+
+        # Pending Action Email: this write skips doc_events entirely (raw
+        # db.set_value, same as Put Back), so the pipeline has to be told
+        # explicitly. Never raises — a notifier failure must not turn this
+        # admin override's success into an error response.
+        try:
+            from rndopsapp.rndopsapp.email.pending_action.notifier import notify_state_write
+
+            notify_state_write(
+                doctype,
+                docname,
+                new_state=state,
+                trigger_source="Admin Override",
+                old_state=prev_state,
+                audit_ref=override_comment.name,
+            )
+        except Exception:
+            frappe.log_error(frappe.get_traceback(), "Pending Action Email: notify_state_write call failed")
 
         return {
             "status": "success",
@@ -3636,3 +3683,57 @@ def delete_salary_record(year_month=None, employee_id=None, project_number=None,
         return {"status": "error", "message": str(e)}
     finally:
         frappe.db.sql("SELECT RELEASE_LOCK(%s)", lock_name)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_salary_draft(yyyy_month=None, draft_data=None, category=None):
+    """
+    Save the in-progress salary register of one month (one "Salary Draft" per month).
+    category is "research" or "consultancy"; each is stored in its own field.
+    Merges by employee ID: only the employees sent are replaced, everyone else's saved
+    data is kept, so callers should send only the employees they edited.
+    Only stores the draft: no payments, commits or Salary Staging.
+    Read it back with GET /api/resource/Salary Draft/<yyyy_month>.
+    """
+    frappe.only_for(("staff, RnD", "System Manager"))
+
+    yyyy_month = str(yyyy_month or "")
+    year, separator, month = yyyy_month.partition("-")
+    valid_months = {f"{m:02d}" for m in range(1, 13)}
+    if not (separator and len(year) == 4 and year.isdecimal() and month in valid_months):
+        frappe.throw("yyyy_month must be in YYYY-MM format, for example 2026-11")
+
+    category = str(category or "").strip().lower()
+    if category not in ("research", "consultancy"):
+        frappe.throw("category must be research or consultancy")
+    fieldname = f"{category}_draft_data"
+
+    try:
+        data = frappe.parse_json(draft_data)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        frappe.throw("draft_data must be a JSON object keyed by employee ID")
+
+    if not frappe.db.exists("Salary Draft", yyyy_month):
+        try:
+            frappe.get_doc({"doctype": "Salary Draft", "salary_year_month": yyyy_month}).insert()
+        except frappe.DuplicateEntryError:
+            # someone else created this month's draft at the same moment; merge into theirs
+            frappe.db.rollback()
+            frappe.clear_messages()
+
+    # lock the row so two saves at the same moment can't overwrite each other
+    doc = frappe.get_doc("Salary Draft", yyyy_month, for_update=True)
+    saved = frappe.parse_json(doc.get(fieldname) or "{}")
+    saved.update(data)
+    doc.set(fieldname, json.dumps(saved, ensure_ascii=False))
+    doc.save()
+
+    return {
+        "status": "success",
+        "name": doc.name,
+        "category": category,
+        "modified": str(doc.modified),
+        "modified_by": doc.modified_by,
+    }

@@ -16,7 +16,7 @@ import frappe
 import unittest
 import os
 from unittest.mock import patch, MagicMock
-from frappe.utils import nowdate
+from frappe.utils import nowdate, random_string
 
 # IMPORTANT: Adjust this import path to match your app and api.py file location
 from rndopsapp.api import submit_project_registration, handle_approval_action
