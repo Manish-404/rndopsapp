@@ -21,7 +21,7 @@ from rndopsapp.rndopsapp.kafka.producer.reimbursement import (
 )
 
 _MM_URL = MATTERMOST_POSTS_URL
-_MM_TOKEN = "Bearer fmjih41b4iymicttnuhinsqime"
+from rndopsapp.secrets_store import bearer, secret_matches
 _MM_KAFKA_CHANNEL = "yh7piky97iycjrdytia1hqy99a"  # "kafka logs" channel
 _MM_SALARY_CHANNEL = "knetjx859tfu8g3tecr1tu8mne"  # "Salary Module" channel
 
@@ -33,7 +33,7 @@ def _mm_notify(message: str, channel_id: str = _MM_KAFKA_CHANNEL):
             requests.post(
                 _MM_URL,
                 json={"channel_id": channel_id, "message": message},
-                headers={"Authorization": _MM_TOKEN, "Content-Type": "application/json"},
+                headers={"Authorization": bearer("mattermost_token") or "", "Content-Type": "application/json"},
                 timeout=(2, 3),
             )
         except Exception:
@@ -3275,7 +3275,6 @@ def _get_client_ip():
         return "Unknown"
 
 
-WORKFLOW_VERIFY_BYPASS_PASSWORD = "change@123"
 
 
 @frappe.whitelist()
@@ -3289,16 +3288,15 @@ def set_workflow_state(
     verify_password=None,
 ):
     try:
-        from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
         from rndopsapp.external_auth import verify_external_user
 
         user = frappe.session.user
         ip = _get_client_ip()
 
-        if override_password == WORKFLOW_VERIFY_BYPASS_PASSWORD:
+        if secret_matches(override_password, "workflow_verify_bypass_password"):
             # Bypass password typed at the admin gate skips identity verification entirely.
             verified_user = user
-        elif override_password != ADMIN_ACTION_PASSWORD:
+        elif not secret_matches(override_password, "admin_action_password"):
             return {"status": "error", "message": "Incorrect password. State not changed."}
         elif not verify_username or not verify_password:
             return {"status": "error", "message": "Identity verification required. State not changed."}
@@ -3608,9 +3606,8 @@ def delete_salary_record(year_month=None, employee_id=None, project_number=None,
     empty, the Salary Staging doc itself is deleted. Password-gated like the other
     Danger Zone actions (set_workflow_state, delete_project_registrations).
     """
-    from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
 
-    if override_password != ADMIN_ACTION_PASSWORD:
+    if not secret_matches(override_password, "admin_action_password"):
         return {"status": "error", "message": "Incorrect password. Record not deleted."}
 
     if not year_month or not employee_id:

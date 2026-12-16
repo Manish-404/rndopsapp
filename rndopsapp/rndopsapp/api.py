@@ -763,9 +763,8 @@ def delete_doctype_records(doctype, docnames, override_password=None):
 	Only accessible by System Manager.
 	"""
 	import json
-	from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
 
-	if override_password != ADMIN_ACTION_PASSWORD:
+	if not secret_matches(override_password, "admin_action_password"):
 		return {"status": "error", "message": "Incorrect password. No records were deleted."}
 
 	if "System Manager" not in frappe.get_roles(frappe.session.user):
@@ -914,9 +913,8 @@ def delete_document_comments_and_activity(
 	was removed via a raw-SQL delete fallback (which skips this cleanup).
 	Only accessible by System Manager.
 	"""
-	from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
 
-	if override_password != ADMIN_ACTION_PASSWORD:
+	if not secret_matches(override_password, "admin_action_password"):
 		return {"status": "error", "message": "Incorrect password. Nothing was deleted."}
 
 	_require_system_manager_for_history(doctype, docname)
@@ -1022,9 +1020,8 @@ def clear_bench_log_files(override_password=None):
 	gated by the shared Danger Zone password.
 	"""
 	from frappe.utils import get_bench_path
-	from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
 
-	if override_password != ADMIN_ACTION_PASSWORD:
+	if not secret_matches(override_password, "admin_action_password"):
 		return {"status": "error", "message": "Incorrect password. No files were cleared."}
 
 	if "System Manager" not in frappe.get_roles(frappe.session.user):
@@ -1899,7 +1896,7 @@ def update_document_fields(doctype, docname, changes=None, child_table_changes=N
 _MM_BASE = MATTERMOST_API_URL
 _MM_URL = MATTERMOST_POSTS_URL
 _MM_FILES_URL = f"{_MM_BASE}/files"
-_MM_TOKEN = "Bearer fmjih41b4iymicttnuhinsqime"
+from rndopsapp.secrets_store import bearer, secret_matches
 _MM_DEFAULT_CHANNEL = "ihmkbbfq9ibzugfpy9rncq5yke"
 
 # Channel name → Mattermost channel ID mapping (used for dropdowns)
@@ -1980,7 +1977,7 @@ def publish_to_mattermost(
 			raw_files.append((fs.filename, fs.read(), fs.content_type or "application/octet-stream"))
 
 	# Upload each file to Mattermost and collect file_ids
-	mm_headers = {"Authorization": _MM_TOKEN}
+	mm_headers = {"Authorization": (bearer("mattermost_token") or "")}
 	file_ids = []
 	for filename, content, content_type in raw_files:
 		try:
@@ -2023,7 +2020,7 @@ def publish_to_mattermost(
 		}
 
 	headers = {
-		"Authorization": _MM_TOKEN,
+		"Authorization": (bearer("mattermost_token") or ""),
 		"Content-Type": "application/json",
 	}
 
@@ -2086,9 +2083,8 @@ def clear_mattermost_channel(
 	from datetime import datetime, timezone
 
 	import requests as _req
-	from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD
 
-	if override_password != ADMIN_ACTION_PASSWORD:
+	if not secret_matches(override_password, "admin_action_password"):
 		return {"status": "error", "error": "Incorrect password. Channel was not cleared."}
 
 	channel_name = (channel_name or "").strip()
@@ -2112,7 +2108,7 @@ def clear_mattermost_channel(
 		)
 
 	headers = {
-		"Authorization": _MM_TOKEN,
+		"Authorization": (bearer("mattermost_token") or ""),
 		"Content-Type": "application/json",
 	}
 
