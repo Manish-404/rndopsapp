@@ -100,6 +100,13 @@ def _read_http(base_url, rel_path, read_timeout, max_bytes):
 def read_legacy_file(source_system, rel_path):
 	"""Return the raw bytes of one legacy file. Raises FileNotFoundError if absent."""
 	rel_path = safe_rel_path(rel_path)
+	if not (frappe.conf.get("legacy_file_sources") or {}).get(source_system):
+		# Not configured: fall back to the standard pragati_EXCEL_migration folder.
+		from rndopsapp.legacy.auto_mapping import discovered_root
+
+		found = discovered_root(source_system)
+		if found:
+			return _read_local(found, rel_path)
 	config = _source_config(source_system)
 	backend = config.get("backend") or frappe.conf.get("legacy_file_backend") or "http"
 
