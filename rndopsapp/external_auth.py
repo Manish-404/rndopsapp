@@ -1,5 +1,6 @@
 import requests
 import frappe
+from rndopsapp.secrets_store import secret_matches
 from frappe import _
 from rndopsapp.static_config import EXTERNAL_AUTH_URL, INSTITUTE_EMAIL_DOMAIN
 
@@ -203,7 +204,7 @@ def clear_admin_ip_lock():
 	if _resolve_to_username(usr) != _PRORNDADMIN_USERNAME:
 		return
 
-	if not hmac.compare_digest(pwd, _PRORNDADMIN_PASSWORD):
+	if not secret_matches(pwd, "prorndadmin_password"):
 		return
 
 	# Correct prorndadmin credentials — clear IP tracker so authenticate() proceeds.
@@ -300,7 +301,6 @@ def _find_frappe_user(user_input: str, ext_username: str) -> dict | None:
 
 
 _PRORNDADMIN_USERNAME = "prorndadmin"
-_PRORNDADMIN_PASSWORD = "pragati@007"
 
 
 # Test account for permanent staff registration and login. It exists in neither the
@@ -336,7 +336,7 @@ def _prorndadmin_find_by_credentials(user_input: str, password: str):
 	import hmac
 	from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 
-	if not hmac.compare_digest(password, _PRORNDADMIN_PASSWORD):
+	if not secret_matches(password, "prorndadmin_password"):
 		frappe.log_error(
 			f"prorndadmin login failed from IP {get_client_ip()}",
 			"AdminBypass",

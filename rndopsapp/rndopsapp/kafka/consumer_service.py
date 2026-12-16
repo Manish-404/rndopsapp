@@ -85,6 +85,7 @@ def _notify_restart():
 	"""
 	try:
 		import requests as _req
+		from rndopsapp.secrets_store import bearer
 		import datetime
 		ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 		_req.post(
@@ -94,7 +95,7 @@ def _notify_restart():
 				"message": f":arrows_counterclockwise: **[{ts}] rndopsapp server restarted** — Kafka consumer auto-started.",
 			},
 			headers={
-				"Authorization": "Bearer fmjih41b4iymicttnuhinsqime",
+				"Authorization": bearer("mattermost_token") or "",
 				"Content-Type": "application/json",
 			},
 			timeout=(2, 3),

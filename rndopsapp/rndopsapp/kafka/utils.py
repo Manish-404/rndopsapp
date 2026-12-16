@@ -12,7 +12,7 @@ from rndopsapp.static_config import MATTERMOST_POSTS_URL
 
 # --- MATTERMOST CONFIG ---
 _MM_URL = MATTERMOST_POSTS_URL
-_MM_TOKEN = "Bearer fmjih41b4iymicttnuhinsqime"
+from rndopsapp.secrets_store import bearer, secret_matches
 # Default is production's "kafka logs" channel; Testing overrides this in the
 # gitignored rndopsapp/local_settings.py so its noise stays out of production.
 _MM_KAFKA_CHANNEL = "yh7piky97iycjrdytia1hqy99a"  # "kafka logs" channel
@@ -30,7 +30,7 @@ def mm_notify(message: str):
             requests.post(
                 _MM_URL,
                 json={"channel_id": _MM_KAFKA_CHANNEL, "message": message},
-                headers={"Authorization": _MM_TOKEN, "Content-Type": "application/json"},
+                headers={"Authorization": bearer("mattermost_token") or "", "Content-Type": "application/json"},
                 timeout=(2, 3),
             )
         except Exception:
