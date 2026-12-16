@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 # import frappe
+from rndopsapp.secrets_store import bearer
 from frappe.model.document import Document
 import os
 import re
@@ -207,7 +208,7 @@ def notify_mattermost(message: str, urgent: bool = False, channel_id: str = "ihm
 		_url = MATTERMOST_POSTS_URL
 
 		_headers = {
-			"Authorization": "Bearer fmjih41b4iymicttnuhinsqime",
+			"Authorization": bearer("mattermost_token") or "",
 			"Content-Type": "application/json",
 		}
 
@@ -3909,9 +3910,10 @@ def delete_pr_cascade(identifier, override_password=None):
 	PROJECT_REGISTRATION_LINKS_TO_APPLICATION.md — the same map used by
 	get_pr_link_graph. Requires the shared admin override password. Irreversible.
 	"""
-	from rndopsapp.delete_projects_tmp import ADMIN_ACTION_PASSWORD, delete_project_registrations
+	from rndopsapp.delete_projects_tmp import delete_project_registrations
+	from rndopsapp.secrets_store import secret_matches
 
-	if override_password != ADMIN_ACTION_PASSWORD:
+	if not secret_matches(override_password, "admin_action_password"):
 		return {"status": "error", "message": "Incorrect password. Nothing was deleted."}
 
 	if "System Manager" not in frappe.get_roles(frappe.session.user):

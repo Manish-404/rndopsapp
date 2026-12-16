@@ -20,16 +20,34 @@ from celery.signals import worker_process_init
 from rndopsapp.rndopsapp.email.email_config import (
     EMAIL_MANAGER_QUEUE,
     RABBITMQ_HOST,
-    RABBITMQ_PASSWORD,
     RABBITMQ_PORT,
     RABBITMQ_USER,
     RABBITMQ_VHOST,
 )
 
-BROKER_URL = (
-    f"amqp://{RABBITMQ_USER}:{RABBITMQ_PASSWORD}@{RABBITMQ_HOST}:{RABBITMQ_PORT}/"
-    f"{RABBITMQ_VHOST.strip('/')}"
-)
+def _rabbitmq_password() -> str:
+    """The broker password lives in the encrypted App Secret 'rabbitmq_password'. get_secret() opens its own
+    short database connection when there is no Frappe context (this worker gets FRAPPE_SITE in its
+    environment), so no password has to be passed through the environment."""
+    from rndopsapp.secrets_store import get_secret
+
+    return get_secret("rabbitmq_password") or ""
+
+
+def _broker_url() -> str:
+    return (
+        f"amqp://{RABBITMQ_USER}:{_rabbitmq_password()}@{RABBITMQ_HOST}:{RABBITMQ_PORT}/"
+        f"{RABBITMQ_VHOST.strip('/')}"
+    )
+
+
+def configure_broker() -> None:
+    """Call in a Frappe request before publishing: this module may have been imported before the
+    database was available, when the password could not be read yet."""
+    app.conf.broker_url = _broker_url()
+
+
+BROKER_URL = _broker_url()
 
 app = Celery("pragati_email_worker", broker=BROKER_URL)
 app.conf.update(

@@ -50,7 +50,6 @@ def execute():
 
 # Hardcoded gate password shared by the Danger Zone / restricted admin actions
 # in kafka_control.html (delete projects, delete doctype records, clear mattermost, workflow override).
-ADMIN_ACTION_PASSWORD = "password@123"
 
 
 @frappe.whitelist()
@@ -63,7 +62,9 @@ def delete_project_registrations(projects, override_password=None):
     import json
     from rndopsapp.minio import get_rnd_file_service
 
-    if override_password != ADMIN_ACTION_PASSWORD:
+    from rndopsapp.secrets_store import secret_matches
+
+    if not secret_matches(override_password, "admin_action_password"):
         return {"status": "error", "message": "Incorrect password. No projects were deleted."}
 
     user_roles = frappe.get_roles(frappe.session.user)

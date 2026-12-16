@@ -4,7 +4,6 @@ from email.message import EmailMessage
 from rndopsapp.rndopsapp.email.email_config import (
     EMAIL_SENDING_ENABLED,
     FROM_SENDER as _FROM_SENDER,
-    PRORNDADMIN_EMAIL_PASSWORD,
     SMTP_HOST as _SMTP_HOST,
     SMTP_PORT as _SMTP_PORT,
 )
@@ -67,7 +66,12 @@ def send_email_with_password(to_address: str, subject: str, description: str, ht
             server.starttls()
             server.ehlo()
 
-            server.login(_FROM_SENDER, PRORNDADMIN_EMAIL_PASSWORD)
+            from rndopsapp.secrets_store import get_secret
+
+            password = get_secret("prorndadmin_email_password")
+            if not password:
+                raise RuntimeError("App Secret 'prorndadmin_email_password' is not set or is disabled")
+            server.login(_FROM_SENDER, password)
             server.send_message(msg)
         finally:
             server.quit()

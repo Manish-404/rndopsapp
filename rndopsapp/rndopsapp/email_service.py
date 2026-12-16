@@ -6,10 +6,9 @@ from email.mime.text import MIMEText
 
 import frappe
 
-from rndopsapp.rndopsapp.email_config import EMAIL_APP_PASSWORD
+from rndopsapp.secrets_store import get_secret
 
 _EMAIL_FROM = "rndapp@rnd.iitg.ac.in"
-_EMAIL_APP_PASSWORD = EMAIL_APP_PASSWORD
 _SMTP_HOST = "smtp.gmail.com"
 _SMTP_PORT = 587
 _RECIPIENTS = ["ernd@iitg.ac.in", "proman@iitg.ac.in", "mky@iisi.iitg.ac.in"]
@@ -55,7 +54,10 @@ def send_email(
         with smtplib.SMTP(_SMTP_HOST, _SMTP_PORT, timeout=15) as server:
             server.ehlo()
             server.starttls()
-            server.login(_EMAIL_FROM, _EMAIL_APP_PASSWORD)
+            app_password = get_secret("email_app_password")
+            if not app_password:
+                raise RuntimeError("App Secret 'email_app_password' is not set or is disabled")
+            server.login(_EMAIL_FROM, app_password)
             server.sendmail(_EMAIL_FROM, _RECIPIENTS, msg.as_string())
 
         return {"status": "sent"}
