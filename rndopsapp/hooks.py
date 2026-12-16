@@ -285,6 +285,12 @@ scheduler_events = {
 		"*/15 * * * *": [
 			"rndopsapp.rndopsapp.doctype.announcement_pragati.announcement_pragati.auto_disable_expired_announcements"
 		],
+		# Legacy Records: re-index the Proman / R&D OPS Excel trees, regenerate
+		# Pragati_Migration_Mapping.xlsx and import it -- only when files or Pragati projects
+		# changed (or the last run is a day old). Off with "legacy_auto_refresh": 0 in site_config.
+		"*/30 * * * *": [
+			"rndopsapp.legacy.auto_mapping.scheduled_refresh"
+		],
 	},
 }
 
