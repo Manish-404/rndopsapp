@@ -164,7 +164,50 @@ def get_scan_root(source_system):
 
 	config = (frappe.conf.get("legacy_file_sources") or {}).get(source_system) or {}
 	backend = config.get("backend") or frappe.conf.get("legacy_file_backend") or "http"
-	return config.get("root") if backend == "local" else None
+	if backend == "local" and config.get("root"):
+		return config["root"]
+
+	# Nothing configured for this system: use the standard migration folder if present.
+	if not config:
+		return discovered_root(source_system)
+	return None
+
+
+# Standard layout of the migration folder, the same on every server:
+#   <base>/PROJECT                            Proman
+#   <base>/RNDOPS_PROJECTS_REMOTE/PROJECT     R&D OPS
+MIGRATION_DIR_NAME = "pragati_EXCEL_migration"
+_SYSTEM_SUBPATH = {"Proman": ("PROJECT",), "R&D OPS": ("RNDOPS_PROJECTS_REMOTE", "PROJECT")}
+
+
+def get_migration_base():
+	"""The `pragati_EXCEL_migration` folder on this server, or None.
+
+	Order: `legacy_base_dir` in site_config, the PRAGATI_EXCEL_DIR environment variable,
+	`~/pragati_EXCEL_migration` of the user running the bench, then any
+	`/home/*/pragati_EXCEL_migration` (e.g. /home/prornd, /home/rndadmin).
+	"""
+	import glob
+
+	candidates = [
+		frappe.conf.get("legacy_base_dir"),
+		os.environ.get("PRAGATI_EXCEL_DIR"),
+		os.path.join(os.path.expanduser("~"), MIGRATION_DIR_NAME),
+	]
+	candidates += sorted(glob.glob(os.path.join("/home", "*", MIGRATION_DIR_NAME)))
+	for base in candidates:
+		if base and os.path.isdir(os.path.join(base, "PROJECT")):
+			return base
+	return None
+
+
+def discovered_root(source_system):
+	base = get_migration_base()
+	subpath = _SYSTEM_SUBPATH.get(source_system)
+	if not base or not subpath:
+		return None
+	root = os.path.join(base, *subpath)
+	return root if os.path.isdir(root) else None
 
 
 def get_import_dir():
