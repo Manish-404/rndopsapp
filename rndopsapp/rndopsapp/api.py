@@ -337,8 +337,27 @@ def add_project_comment(doctype, docname, content):
 	"""
 	Adds a sanitized comment to a given document.
 	"""
+	if not doctype or not docname:
+		frappe.throw(_("DocType and document name are required."))
 	if not content or not content.strip():
-		frappe.throw("Comment content cannot be empty.")
+		frappe.throw(_("Comment content cannot be empty."))
+	if not frappe.db.exists("DocType", doctype):
+		frappe.throw(_("Unknown DocType: {0}").format(doctype), frappe.DoesNotExistError)
+	if not frappe.db.exists(doctype, docname):
+		# Recruitment records have occasionally been submitted with the generic
+		# Miscellaneous Commit DocType by the frontend. Resolve only when the exact
+		# name exists as a Recruitment Adhoc Contractual record; otherwise retain
+		# the normal missing-document error.
+		if (
+			doctype == "Miscellaneous Commit"
+			and frappe.db.exists("Recruitment Adhoc Contractual", docname)
+		):
+			doctype = "Recruitment Adhoc Contractual"
+		else:
+			frappe.throw(
+				_("{0} {1} does not exist; no comment was added.").format(doctype, docname),
+				frappe.DoesNotExistError,
+			)
 
 	try:
 		doc = frappe.get_doc(doctype, docname)
@@ -377,7 +396,7 @@ def add_project_comment(doctype, docname, content):
 
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "add_project_comment failed")
-		frappe.throw("Could not add comment.")
+		frappe.throw(_("Could not add comment. See the Error Log for details."))
 
 
 @frappe.whitelist()
