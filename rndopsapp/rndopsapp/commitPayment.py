@@ -1,6 +1,7 @@
 import frappe
 import requests
 import json
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from frappe.utils import today, flt, getdate, get_first_day, get_last_day, add_months, cint
@@ -91,6 +92,118 @@ def _fetch_account_head_commits_by_status(status):
                 return value
 
     return []
+
+
+def _positive_transaction_commit_number(value):
+    """Normalize an Accounts TID such as 1554 or 'TID 1554' to a positive int."""
+    if value in (None, "", 0, "0", "None", "null", "undefined"):
+        return None
+    match = re.fullmatch(r"(?:TID\s*)?(\d+)", str(value).strip(), re.IGNORECASE)
+    if not match:
+        return None
+    number = int(match.group(1))
+    return number if number > 0 else None
+
+
+def _resolve_project_transaction_commit_number(project_number, account_head_id, frap_app_id):
+    """Resolve the ledger-assigned parent TID for this exact project/head/app.
+
+    AccountHeadPayment's Accounts consumer requires transactionCommitNumber. The
+    selected commit row normally supplies it from the frontend; when it is omitted,
+    look up the exact ledger commit instead of publishing a payment with a null TID.
+    Ambiguous matches fail closed so a payment cannot be attached to the wrong commit.
+    """
+    if not project_number or account_head_id is None or not frap_app_id:
+        return None
+
+    try:
+        account_head_id = int(account_head_id)
+    except (TypeError, ValueError):
+        return None
+
+    matches = {}
+    with ThreadPoolExecutor(max_workers=len(SALARY_COMMIT_STATUSES)) as executor:
+        future_to_status = {
+            executor.submit(_fetch_account_head_commits_by_status, status): status
+            for status in SALARY_COMMIT_STATUSES
+        }
+        for future in as_completed(future_to_status):
+            status = future_to_status[future]
+            try:
+                records = future.result()
+            except Exception:
+                frappe.log_error(
+                    frappe.get_traceback(),
+                    f"Resolve Payment Commit TID Failed: {status}",
+                )
+                continue
+
+            for row in records:
+                if not isinstance(row, dict):
+                    continue
+                if str(row.get("frapAppId") or "").strip() != str(frap_app_id).strip():
+                    continue
+                if str(row.get("projectNumber") or "").strip() != str(project_number).strip():
+                    continue
+                try:
+                    row_head_id = int(row.get("accountHeadId"))
+                except (TypeError, ValueError):
+                    continue
+                if row_head_id != account_head_id:
+                    continue
+
+                tid = _positive_transaction_commit_number(
+                    row.get("transactionCommitNumber") or row.get("transactionId")
+                )
+                if tid:
+                    matches[tid] = row
+
+    if len(matches) == 1:
+        return next(iter(matches))
+    if len(matches) > 1:
+        frappe.log_error(
+            f"Found multiple ledger commit TIDs {sorted(matches)} for "
+            f"frapAppId={frap_app_id}, projectNumber={project_number}, accountHeadId={account_head_id}; "
+            "payment was not published because the parent commit is ambiguous.",
+            "Ambiguous Payment Commit TID",
+        )
+    return None
+
+
+def _miscellaneous_commit_tid_from_payment_reference(reference_value, frap_app_id, project_number, account_head_id):
+    """Honor legacy payment forms that send the selected commit TID as refDetails.
+
+    The check is deliberately limited to an approved Miscellaneous Commit whose
+    project and budget head match the payment, so an arbitrary numeric invoice
+    reference cannot become a parent commit number.
+    """
+    tid = _positive_transaction_commit_number(reference_value)
+    if not tid or not frap_app_id or not frappe.db.exists("Miscellaneous Commit", frap_app_id):
+        return None
+
+    source = frappe.db.get_value(
+        "Miscellaneous Commit",
+        frap_app_id,
+        ["project_number", "budget_head", "workflow_state", "commit_decommit"],
+        as_dict=True,
+    )
+    if not source or source.workflow_state != "Approved" or source.commit_decommit != "Commit":
+        return None
+
+    from rndopsapp.rndopsapp.kafka.producer.reimbursement.mapper import (
+        get_project_number, resolve_budget_head_id,
+    )
+
+    source_project = get_project_number(source.project_number)
+    source_head_id = resolve_budget_head_id(source.budget_head)
+    try:
+        account_head_id = int(account_head_id)
+    except (TypeError, ValueError):
+        return None
+
+    if source_project != str(project_number).strip() or source_head_id != account_head_id:
+        return None
+    return tid
 
 
 def _fetch_non_payable_commit_records(log_label):
@@ -2506,7 +2619,9 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
         payment_amount (float | str): Payment amount.
         budget_head (str): Budget Head PK, label, or numeric id.
         bmr (str): BMR number linked to the payment.
-        refDetails (str): Free-text payment reference details.
+        refDetails (str): Payment reference details. For an approved Miscellaneous
+            Commit, a numeric value is also accepted as the legacy-selected ledger TID
+            when the transactionCommitNumber form key was omitted.
         frapAppId (str): Frap App identifier; used to detect salary payments.
         moduleName (str): Module name; used together with frapAppId to detect
             salary payments.
@@ -2521,6 +2636,9 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
             Failure  → {"status": "error",   "message": str}
     """
     try:
+        doctype = doctype or _get_form_value("doctype", "reference_doctype")
+        frapAppId = frapAppId or _get_form_value("frapAppId", "frap_app_id")
+        moduleName = moduleName or _get_form_value("moduleName", "module_name")
         print(
             f"[PAYMENT_DEBUG] submit_payment_data called. doctype={doctype} name={name} "
             f"project_name={project_name} payment_amount={payment_amount} budget_head={budget_head} "
@@ -2657,6 +2775,39 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
                         ),
                     }
 
+            _sal_commit_id = _positive_transaction_commit_number(_get_form_value(
+                "transactionCommitNumber", "transaction_commit_number", "commitId", "commit_id", "tid", "TID"
+            ))
+            _sal_commit_app_id = frapAppId or _get_form_value("frapAppId", "frap_app_id")
+            if not _sal_commit_id:
+                from rndopsapp.rndopsapp.kafka.producer.reimbursement.mapper import resolve_budget_head_id
+
+                _sal_commit_id = _miscellaneous_commit_tid_from_payment_reference(
+                    refDetails or _get_form_value("refDetails", "ref_details"),
+                    _sal_commit_app_id,
+                    _sal_project_no,
+                    resolve_budget_head_id(_sal_bh),
+                )
+            if not _sal_commit_id:
+                from rndopsapp.rndopsapp.kafka.producer.reimbursement.mapper import resolve_budget_head_id
+
+                _sal_commit_id = _resolve_project_transaction_commit_number(
+                    _sal_project_no,
+                    resolve_budget_head_id(_sal_bh),
+                    _sal_commit_app_id,
+                )
+            if not _sal_commit_id:
+                msg = (
+                    "Could not resolve a unique transactionCommitNumber for this salary payment. "
+                    "The payment was not published; refresh the pending commit and retry."
+                )
+                frappe.log_error(
+                    f"frapAppId={frapAppId}; projectNumber={_sal_project_no}; budget_head={_sal_bh}",
+                    "Salary Payment Missing Commit TID",
+                )
+                _mm_notify(f":x: **Salary Payment Not Published**\n**frapAppId:** {frapAppId}\n**Error:** {msg}")
+                return {"status": "error", "message": msg}
+
             _sal_doc = frappe.new_doc("AccountHeadPayment")
             _sal_doc.project_ref_number = _sal_project
             _sal_doc.budget_head        = _sal_bh
@@ -2668,9 +2819,7 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
             )
             _sal_doc.payment_date   = _get_form_value("payment_date", "commitDate") or today()
             _sal_doc.payment_status = _get_form_value("payment_status", "paymentStatus") or "PENDING"
-            _sal_commit_id = _get_form_value("transactionCommitNumber", "commitId")
-            if _sal_commit_id and str(_sal_commit_id) not in ("0", "None", "null"):
-                _sal_doc.commit_id = _sal_commit_id
+            _sal_doc.commit_id = _sal_commit_id
 
             _sal_doc.flags.ignore_permissions = True
             _sal_doc.insert()
@@ -2779,7 +2928,7 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
             'payment_status': ['paymentStatus'],
             'bank_transaction_number': ['bankTransactionNumber'],
             'bank_transaction_date': ['bankTransactionDate'],
-            'commit_id': ['commitId', 'transactionCommitNumber']
+            'commit_id': ['commitId', 'transactionCommitNumber', 'transaction_commit_number', 'tid', 'TID']
         }
 
         for field in ['payment_date', 'payment_particular', 'payment_reference_details',
@@ -2823,6 +2972,61 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
                 )
                 return {"status": "error", "message": "Budget Head is required to create a Payment"}
 
+        # Check required ledger identifiers before inserting/updating the payment.
+        # Accounts rejects project-payment events without the parent's transaction TID.
+        from rndopsapp.rndopsapp.kafka.producer.reimbursement.mapper import (
+            resolve_budget_head_id, get_project_number
+        )
+        _pre_project = get_project_number(doc.project_ref_number)
+        _pre_bh_id = resolve_budget_head_id(doc.budget_head)
+        print(f"[PAYMENT_DEBUG] pre-flight projectNumber={_pre_project!r} accountHeadId={_pre_bh_id!r}")
+
+        if not _pre_project:
+            msg = f"Cannot publish: project_ref_number '{doc.project_ref_number}' did not resolve to a project number"
+            _mm_notify(f":x: **Kafka Payment Pre-flight Failed**\n**Doc:** {doc.name or '-'}\n**Error:** {msg}")
+            return {"status": "error", "message": msg}
+
+        if _pre_bh_id is None:
+            msg = f"Cannot publish: budget_head '{doc.budget_head}' has no integer id/idx — update the Budget Head record"
+            _mm_notify(f":x: **Kafka Payment Pre-flight Failed**\n**Doc:** {doc.name or '-'}\n**Error:** {msg}")
+            return {"status": "error", "message": msg}
+
+        from rndopsapp.rndopsapp.kafka.producer.overhead import is_overhead_project
+
+        explicit_commit_id = _positive_transaction_commit_number(doc.commit_id) or _positive_transaction_commit_number(
+            _get_form_value(
+                "transactionCommitNumber", "transaction_commit_number", "commitId", "commit_id", "tid", "TID"
+            )
+        )
+        payment_frap_app_id = frapAppId or _get_form_value("frapAppId", "frap_app_id")
+        if not explicit_commit_id:
+            explicit_commit_id = _miscellaneous_commit_tid_from_payment_reference(
+                refDetails or _get_form_value("refDetails", "ref_details"),
+                payment_frap_app_id,
+                _pre_project,
+                _pre_bh_id,
+            )
+        if explicit_commit_id:
+            doc.commit_id = explicit_commit_id
+        elif not is_overhead_project(doc.project_ref_number):
+            resolved_commit_id = _resolve_project_transaction_commit_number(
+                _pre_project, _pre_bh_id, payment_frap_app_id
+            )
+            if not resolved_commit_id:
+                msg = (
+                    "Could not resolve a unique transactionCommitNumber for this payment. "
+                    "The payment was not published; refresh the pending commit and retry."
+                )
+                frappe.log_error(
+                    f"frapAppId={payment_frap_app_id}; projectNumber={_pre_project}; "
+                    f"accountHeadId={_pre_bh_id}; payment_doc={doc.name or '(new)'}",
+                    "Account Head Payment Missing Commit TID",
+                )
+                _mm_notify(f":x: **Kafka Payment Not Published**\n**Doc:** {doc.name or '-'}\n**Error:** {msg}")
+                return {"status": "error", "message": msg}
+            doc.commit_id = resolved_commit_id
+            print(f"[PAYMENT_DEBUG] resolved transactionCommitNumber={resolved_commit_id} for frapAppId={payment_frap_app_id}")
+
         # Save document to generate name/ID
         doc.flags.ignore_permissions = True
         print(f"[PAYMENT_DEBUG] Before save. is_new={is_new} doc.name={doc.name}")
@@ -2832,24 +3036,6 @@ def submit_payment_data(doctype=None, name=None, project_name=None, payment_amou
             doc.save()
 
         print(f"[PAYMENT_DEBUG] After save. doc.name={doc.name}")
-
-        # Pre-flight: verify the two fields the validator requires before hitting Kafka
-        from rndopsapp.rndopsapp.kafka.producer.reimbursement.mapper import (
-            resolve_budget_head_id, get_project_number
-        )
-        _pre_project = get_project_number(doc.project_ref_number)
-        _pre_bh_id   = resolve_budget_head_id(doc.budget_head)
-        print(f"[PAYMENT_DEBUG] pre-flight projectNumber={_pre_project!r} accountHeadId={_pre_bh_id!r}")
-
-        if not _pre_project:
-            msg = f"Cannot publish: project_ref_number '{doc.project_ref_number}' did not resolve to a project number"
-            _mm_notify(f":x: **Kafka Payment Pre-flight Failed**\n**Doc:** {doc.name}\n**Error:** {msg}")
-            return {"status": "error", "message": msg}
-
-        if _pre_bh_id is None:
-            msg = f"Cannot publish: budget_head '{doc.budget_head}' has no integer id/idx — update the Budget Head record"
-            _mm_notify(f":x: **Kafka Payment Pre-flight Failed**\n**Doc:** {doc.name}\n**Error:** {msg}")
-            return {"status": "error", "message": msg}
 
         # Using the saved document for Kafka publishing
         # We pass explicit args as None to let the mapper use the doc's values we just saved

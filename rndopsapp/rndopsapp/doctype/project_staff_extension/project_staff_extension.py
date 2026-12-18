@@ -10,6 +10,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.html_utils import sanitize_html
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.date_validation import validate_date_year
 
 
 # ── Extension eligibility policy (IIT-G) ──────────────────────────────────────
@@ -40,6 +41,26 @@ class ProjectStaffExtension(Document):
 	def validate(self):
 		self.set_fields_from_project_staff_details()
 		self.refresh_new_tenure_preview()
+		self.validate_project_staff_dates()
+
+	def validate_project_staff_dates(self):
+		date_fields = {
+			"ex_doj": _("Date of Joining"),
+			"ex_date_of_expiry": _("Date of Expiry of Tenure"),
+			"ex_last_ex_date": _("Date of Last Extension"),
+			"ex_computed_new_joining_date": _("System Suggested New Term Start Date"),
+			"ex_computed_new_completion_date": _("System Suggested New Term Completion Date"),
+			"ex_final_new_joining_date": _("Final New Term Start Date"),
+			"ex_final_new_completion_date": _("Final New Term Completion Date"),
+		}
+		for fieldname, label in date_fields.items():
+			validate_date_year(self.get(fieldname), label)
+
+	def before_update_after_submit(self):
+		# In the installed Frappe version validate() does not run for updates
+		# after submit; only before_update_after_submit() runs before the
+		# allow_on_submit field checks.
+		self.validate_project_staff_dates()
 
 	def before_submit(self):
 		# Fires on the applicant's initial submission (docstatus 0 -> 1), which in
@@ -209,6 +230,8 @@ class ProjectStaffExtension(Document):
 			frappe.throw(_("Period Of Re-Engagement/Extension Allowed by Staff (ex_period_staff) is required to calculate Term Completion Date."))
 
 		preview = self.compute_new_tenure_preview()
+		validate_date_year(preview["new_joining_date"], _("New Joining Date"))
+		validate_date_year(preview["new_completion_date"], _("New Term Completion Date"))
 
 		# Rule 3 (final guard): the staff-allowed period cannot push total service
 		# beyond the cap. total_months here is the prior service (new row not yet added).
@@ -222,6 +245,8 @@ class ProjectStaffExtension(Document):
 
 		new_joining_date = self.ex_final_new_joining_date or preview["new_joining_date"]
 		new_term_completion_date = self.ex_final_new_completion_date or preview["new_completion_date"]
+		validate_date_year(new_joining_date, _("New Joining Date"))
+		validate_date_year(new_term_completion_date, _("New Term Completion Date"))
 		new_basic_salary = preview["new_basic_salary"]
 
 		# Lock these onto the extension doc regardless of whether the rollover

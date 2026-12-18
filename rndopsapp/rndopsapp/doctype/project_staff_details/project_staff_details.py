@@ -17,6 +17,7 @@ from frappe.utils import getdate
 from frappe.utils.csvutils import read_csv_content
 from frappe.utils.xlsxutils import read_xls_file_from_attached_file, read_xlsx_file_from_attached_file
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
+from rndopsapp.rndopsapp.date_validation import validate_date_year
 
 
 def _extract_eval(expression):
@@ -41,6 +42,12 @@ def _normalize_name_casing(value):
 
 class ProjectStaffDetails(Document):
 	def validate(self):
+		validate_date_year(self.ps_joining_date, _("Joining Date"))
+		validate_date_year(self.ps_term_completion_date, _("Term Completion Date"))
+		for tenure in self.get("table_ymed") or []:
+			validate_date_year(tenure.pstd_joining_date, _("Tenure Joining Date"))
+			validate_date_year(tenure.pstd_term_completion_date, _("Tenure Term Completion Date"))
+
 		# Runs on every insert/save regardless of entry point — the
 		# `/insert_project_staff` admin tool, its bulk CSV/Excel importer,
 		# Frappe Desk's own Data Import tool, direct Desk edits, or API
