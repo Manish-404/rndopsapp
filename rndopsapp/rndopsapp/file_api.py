@@ -19,7 +19,7 @@ so a key can never escape the bucket's object namespace or reach the local files
 """
 
 import mimetypes
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import frappe
 from frappe import _
@@ -97,6 +97,13 @@ def get_file(file_url=None, download=0):
 
 	service = get_rnd_file_service()
 	result = service.get_file(key)
+	if not result.get("status") and "%" in key:
+		# A client that sends an already percent-encoded path ("KRU%20IIT") would never
+		# match the real object name. Retry with the decoded name (re-validated).
+		decoded = _normalise_key(unquote(key))
+		if decoded != key:
+			key = decoded
+			result = service.get_file(key)
 	if not result.get("status"):
 		# The folder in a stored/guessed path can be wrong (e.g. ".../attachments/x.pdf"
 		# while the object sits in ".../proposal/x.pdf"). Look for the same file name

@@ -1786,6 +1786,15 @@ def put_back_icss(docname, target, reason=None):
         # Apply state change directly
         frappe.db.set_value(DOCTYPE, docname, "workflow_state", next_state, update_modified=True)
 
+        # A put back to the requestor lands in Draft (workflow doc_status 0). The indent was
+        # submitted (docstatus 1) on its way up, and a Draft with docstatus 1 can't be saved:
+        # save_icss_composite_data refuses it, so the requestor's edits and new uploads are lost.
+        # Reset to docstatus 0; the next Submit re-submits it (see perform_icss_action).
+        if next_state == "Draft" and doc.docstatus == 1:
+            frappe.db.set_value(DOCTYPE, docname, "docstatus", 0, update_modified=False)
+            for df in frappe.get_meta(DOCTYPE).get_table_fields():
+                frappe.db.sql(f"update `tab{df.options}` set docstatus = 0 where parent = %s", docname)
+
         # Sync child doctype
         doc.reload()
         doc._sync_sub_doctype_workflow_state(next_state)
