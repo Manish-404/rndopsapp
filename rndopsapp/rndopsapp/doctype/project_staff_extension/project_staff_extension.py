@@ -414,6 +414,15 @@ def compute_new_tenure(ex_emp_id, period, increment=None):
 	parent_doc = frappe.get_doc("Project Staff Details", ps_details_name)
 	tenures = parent_doc.get("table_ymed") or []
 	valid_tenures = [t for t in tenures if t.pstd_joining_date and t.pstd_term_completion_date]
+	if not valid_tenures and parent_doc.get("ps_joining_date") and parent_doc.get("ps_term_completion_date"):
+		# No tenure history rows yet: fall back to the staff record's own current term.
+		valid_tenures = [
+			frappe._dict(
+				pstd_joining_date=parent_doc.ps_joining_date,
+				pstd_term_completion_date=parent_doc.ps_term_completion_date,
+				pstd_basic_salary=parent_doc.get("ps_basic_salary"),
+			)
+		]
 	if not valid_tenures:
 		frappe.throw(_("No existing tenure records found in Project Staff Details."))
 
