@@ -10,28 +10,30 @@ Two independent sources are stitched together per legacy system:
 
   * `Legacy File Index` -- the Excel files, found by the employee id embedded in the
     project code. Always available, since it is imported from the index workbooks.
-  * `vw_project_summary` in that system's own database -- title, agency, dates, amount.
-    Optional: when a system's database is unconfigured or down, its projects still list
-    with their files, just without metadata.
+  * `Legacy_Project_Details.xlsx` -- title, PI, agency, dates, amount (see `details_workbook`).
+    It replaces the live read of each system's `vw_project_summary`: the sheet is exported
+    from those databases and can be corrected in Excel, and it also carries titles for
+    projects the databases never knew. Optional: when the workbook is missing, projects still
+    list with their files, just without metadata.
 
 Joining the two on the full project code alone leaves roughly a third of the files
 untitled, because the file name and the database disagree on the code's padding slots;
 `_collect` retries those on the numeric slots (see `importer.build_fallback_index`).
 
 Cancelled and rejected projects are filtered out here as well as at import time -- the
-database is queried live, so the import-time filter in `Legacy File Index` does not cover
-projects whose status changed since the last import.
+workbook can be newer than the last import, so the import-time filter in `Legacy File Index`
+does not cover projects whose status changed since.
 """
 
 import frappe
 from frappe import _
 
 from rndopsapp.legacy.api import parse_file, read_file, send_as_download
-from rndopsapp.legacy.db_source import (
-	LegacyDbError,
-	email_local_part_for_match,
+from rndopsapp.legacy.db_source import LegacyDbError, email_local_part_for_match
+from rndopsapp.legacy.details_workbook import (
 	fetch_projects_for_pi,
-	is_configured,
+	is_available,
+	workbook_stamp,
 )
 from rndopsapp.legacy.importer import (
 	build_fallback_index,
@@ -47,12 +49,14 @@ PDF_TITLE = "Professional Development Fund"
 
 # Bumped when the shape or the filtering of the cached payload changes, so that entries
 # written by the previous version expire immediately instead of serving stale listings.
-CACHE_PREFIX = "legacy_my_projects:v4"
+CACHE_PREFIX = "legacy_my_projects:v5"
 CACHE_TTL = 15 * 60
 
 
 def _cache_key(user):
-	return f"{CACHE_PREFIX}:{user}"
+	# The workbook's save time is part of the key, so an edit in Excel shows up on the next
+	# load instead of after the 15 minute TTL.
+	return f"{CACHE_PREFIX}:{workbook_stamp()}:{user}"
 
 
 def _identity():
@@ -120,18 +124,20 @@ def _collect(source_system, employee_id, email_local_part, files_by_code):
 
 	projects = []
 	db_error = None
-	# Every code the database returned, whether or not its project survived the status
+	# Every code the workbook returned, whether or not its project survived the status
 	# filter -- a cancelled project's files must not reappear as an untitled entry below.
 	db_codes = set()
 	rows_by_code = {}
-	configured = is_configured(source_system)
+	configured = is_available()
 
 	if configured:
 		try:
 			for row in fetch_projects_for_pi(source_system, employee_id, email_local_part):
 				# Same normalisation the index was built with, so the two sides join:
 				# stored codes are alphanumeric-only and uppercased.
-				code = extract_code(row.get("projectNumber"))
+				# `fileCode` is the optional "File Project Number" column: the file's own number
+				# for a row whose database number does not line up with the file name.
+				code = extract_code(row.pop("fileCode", None) or row.get("projectNumber"))
 				db_codes.add(code)
 				if is_excluded_status(row.get("projectStatus")):
 					continue
@@ -140,12 +146,12 @@ def _collect(source_system, employee_id, email_local_part, files_by_code):
 				rows_by_code.setdefault(code, row)
 				projects.append(row)
 		except LegacyDbError as exc:
-			# One system being unreachable must not blank out the other, nor hide the
-			# files we can still list from the index.
+			# A workbook that cannot be read must not hide the files we can still list
+			# from the index.
 			db_error = str(exc)
-			frappe.log_error(frappe.get_traceback(), f"Legacy DB query failed: {source_system}")
+			frappe.log_error(frappe.get_traceback(), f"Legacy details workbook read failed: {source_system}")
 	else:
-		db_error = _("The {0} database is not configured on this site.").format(source_system)
+		db_error = _("The legacy details workbook (Legacy_Project_Details.xlsx) was not found on this site.")
 
 	# The file name and the database disagree on the padding slots for a large share of
 	# codes, so a code that found no exact match is retried on employee id + serial.
@@ -164,8 +170,8 @@ def _collect(source_system, employee_id, email_local_part, files_by_code):
 			# drop the files with it rather than listing them untitled.
 			continue
 
-		# Codes the index knows about but the database has no record of -- either the
-		# database is down, or the project predates it. Listed anyway so the files stay
+		# Codes the index knows about but the workbook has no title for -- the old database
+		# never held the project, or the workbook is missing. Listed anyway so the files stay
 		# reachable. The synthetic PDF<emp_id> code never has a database row: it is the
 		# PI's Professional Development Fund account, so it is labelled as one.
 		is_pdf = decode_pdf_code(code) is not None
