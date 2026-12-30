@@ -7,11 +7,15 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
+from rndopsapp.rndopsapp.doctype.loan_request import loan_applicant
 from rndopsapp.rndopsapp.role_delegation.context import guarded_action
 
 
 class LoanRequest(Document):
-	pass
+	def validate(self):
+		loan_applicant.block_changes_after_submission(self)
+		if loan_applicant.is_draft(self.workflow_state):
+			loan_applicant.set_applicant_details(self)
 
 
 @frappe.whitelist()
@@ -120,6 +124,10 @@ def save_loan_request(doc_data):
 			doc = frappe.get_doc("Loan Request", doc_name)
 			if doc.docstatus != 0:
 				return {"status": "info", "message": "Cannot edit a submitted or cancelled document."}
+			# docstatus stays 0 through the whole approval, so the state decides.
+			if not loan_applicant.is_draft(doc.workflow_state):
+				return {"status": "info", "message": f"This Loan Request is at '{doc.workflow_state}' and can no longer be edited."}
+			loan_applicant.require_edit_access(doc, frappe.session.user)
 		else:
 			doc = frappe.new_doc("Loan Request")
 
@@ -298,8 +306,15 @@ def get_loan_request_workflow_actions(docname):
 	workflow = frappe.get_doc("Workflow", workflow_name)
 	allowed_actions = []
 
+	if current_state == loan_applicant.STATE_PENDING_PI:
+		# One named person, not everyone with the role.
+		if not loan_applicant.is_pi_approver(doc, frappe.session.user):
+			return []
+		actions = [t.action for t in workflow.transitions if t.state == current_state]
+		return list(dict.fromkeys(actions))
+
 	for transition in workflow.get("transitions", []):
-		if transition.state != current_state:
+		if transition.state != current_state or not loan_applicant.matches_route(doc, transition):
 			continue
 		transition_roles = transition.get("allowed") or []
 		if isinstance(transition_roles, str):
@@ -340,9 +355,28 @@ def perform_loan_request_action(docname, action, bmr=None, bmr_date=None):
 		workflow = frappe.get_doc("Workflow", workflow_name)
 		user_roles = frappe.get_roles(frappe.session.user)
 
+		at_pi_stage = current_state == loan_applicant.STATE_PENDING_PI
+		if at_pi_stage and not loan_applicant.is_pi_approver(doc, frappe.session.user):
+			frappe.throw(
+				_("Only the PI of this project can act on this Loan Request now."), frappe.PermissionError
+			)
+
+		if current_state == "Draft" and action == "Submit":
+			loan_applicant.require_edit_access(doc, frappe.session.user)
+			if not doc.project_name:
+				frappe.throw(_("Select a project before submitting."))
+			# Work the route out again: the draft may be older than a change of PI or Co-PI.
+			doc.save(ignore_permissions=True)
+
+		if not action.lower().startswith(("put back", "reject")):
+			loan_applicant.check_lender_balance(doc)
+
 		next_state = None
 		for t in workflow.transitions:
-			if t.state == current_state and t.action == action:
+			if t.state == current_state and t.action == action and loan_applicant.matches_route(doc, t):
+				if at_pi_stage:
+					next_state = t.next_state
+					break
 				allowed_roles = t.get("allowed") or []
 				if isinstance(allowed_roles, str):
 					allowed_roles = [allowed_roles]
@@ -407,6 +441,14 @@ def perform_loan_request_action(docname, action, bmr=None, bmr_date=None):
 			frappe.logger().info(f"[Loan Request Kafka] Successfully published for {docname}.")
 
 		frappe.db.commit()
+
+		if next_state == loan_applicant.STATE_PENDING_PI:
+			# The state is written with db_set, which the email hook does not see.
+			from rndopsapp.rndopsapp.email.pending_action.notifier import notify_state_write
+
+			notify_state_write(
+				"Loan Request", docname, next_state, "Loan Request Action", old_state=current_state
+			)
 
 		return {
 			"status": "success",
