@@ -36,10 +36,13 @@ class LoanRequestDTO:
     depositStatus: str = "PENDING"
     bmr: Optional[str] = None
     bmrDate: Optional[str] = None
+    # Employee whose PDF the loan is given from. Only for a Co-PI's PDF loan; Accounts
+    # uses the project PI's PDF when it is absent.
+    lenderEmployeeId: Optional[str] = None
     loanBudgetBreakupDetails: List[LoanBudgetBreakupDTO] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        payload = {
             "loanStatus": self.loanStatus,
             "loanReceivedDate": self.loanReceivedDate,
             "projectNumber": self.projectNumber,
@@ -52,6 +55,10 @@ class LoanRequestDTO:
             "bmrDate": self.bmrDate,
             "loanBudgetBreakupDetails": [b.to_dict() for b in self.loanBudgetBreakupDetails],
         }
+        # Left out rather than sent as null, so every other loan's message is unchanged.
+        if self.lenderEmployeeId:
+            payload["lenderEmployeeId"] = self.lenderEmployeeId
+        return payload
 
 
 @dataclass

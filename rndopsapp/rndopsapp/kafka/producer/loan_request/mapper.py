@@ -9,6 +9,7 @@ from frappe.utils import today
 from .dto import LoanRequestDTO, LoanBudgetBreakupDTO, LoanRequestEventDTO
 from ...config import SCHEMA_VERSION_LOAN_REQUEST
 from ...utils import get_budget_head_id
+from ....doctype.loan_request.loan_applicant import is_copi_pdf_loan
 
 
 class LoanRequestMapper:
@@ -102,6 +103,7 @@ class LoanRequestMapper:
             depositStatus="SUBMITTED",
             bmr=bmr,
             bmrDate=bmr_date_str,
+            lenderEmployeeId=(doc.get("lender_employee_id") or None) if is_copi_pdf_loan(doc) else None,
             loanBudgetBreakupDetails=budget_breakups,
         )
 
