@@ -44,8 +44,8 @@ ACADEMIC_API_BASE = "http://172.16.135.27:7078/api/academic/students/by-email"
 INSTITUTE_EMAIL_DOMAIN = "iitg.ac.in"
 
 # Loans a Co-PI gives from their own PDF (Loan Request). Accounts must debit and repay
-# the employee in loan-request-event's `lenderEmployeeId`; a version that ignores it
-# would charge the project PI. Set True in local_settings.py once Accounts supports it.
+# the employee in loan-request-event's `lenderEmployeeId`; a version without it
+# rejects the message to the DLQ. Set True in local_settings.py once Accounts supports it.
 COPI_PDF_LOAN_ENABLED = False
 
 # ------------------------------------------------------- per-server overrides

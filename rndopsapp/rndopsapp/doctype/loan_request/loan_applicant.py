@@ -15,7 +15,7 @@ as the PI's would skip the PI.
 
 A PDF loan raised by a Co-PI is lent from the Co-PI's OWN Professional Development Fund.
 Accounts debits (and, on settlement, repays) the employee named in `lenderEmployeeId`; a
-version of Accounts that ignores the field would charge the project PI instead. These
+version of Accounts without the field rejects the whole message to the DLQ. These
 loans are therefore refused until static_config.COPI_PDF_LOAN_ENABLED is switched on.
 """
 
