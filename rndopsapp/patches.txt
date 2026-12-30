@@ -26,3 +26,4 @@ rndopsapp.patchs.rename_personal_to_professional_development_fund
 rndopsapp.patchs.add_dp_po_adjustment_state
 rndopsapp.patchs.add_work_intelligence_indexes
 rndopsapp.patchs.add_staff_extension_completed_state
+rndopsapp.patchs.add_loan_pi_approval_state

@@ -43,6 +43,11 @@ ACADEMIC_API_BASE = "http://172.16.135.27:7078/api/academic/students/by-email"
 # Institute email domain used to build the User's login email.
 INSTITUTE_EMAIL_DOMAIN = "iitg.ac.in"
 
+# Loans a Co-PI gives from their own PDF (Loan Request). Accounts must debit and repay
+# the employee in loan-request-event's `lenderEmployeeId`; a version without it
+# rejects the message to the DLQ. Set True in local_settings.py once Accounts supports it.
+COPI_PDF_LOAN_ENABLED = False
+
 # ------------------------------------------------------- per-server overrides
 # Imported BEFORE the derived values below, so overriding a base (e.g.
 # ACCOUNT_PORTAL_BASE_URL) also corrects everything built from it. Without that

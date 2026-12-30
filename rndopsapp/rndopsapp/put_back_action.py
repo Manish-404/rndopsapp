@@ -95,6 +95,17 @@ def _resolve_project_no(doctype, docname):
 	return None
 
 
+def _loan_request_states(doctype, docname, current_state):
+	"""Put-back targets of a Loan Request, or None for any other doctype. Only a Co-PI's
+	loan goes through the PI, which the generic walk cannot tell from the workflow."""
+	if doctype != "Loan Request":
+		return None
+	from rndopsapp.rndopsapp.doctype.loan_request.loan_applicant import put_back_states
+
+	loan = frappe.db.get_value(doctype, docname, ["applied_as"], as_dict=True) or {}
+	return put_back_states(loan, current_state)
+
+
 def _is_administrator(*users):
 	return any((u or "").strip() == "Administrator" for u in users)
 
@@ -119,7 +130,9 @@ def get_put_back_document_states(doctype, docname):
 		if not current_state:
 			return {"status": "success", "current_state": None, "states": []}
 
-		override = PUT_BACK_STATE_OVERRIDES.get((doctype, current_state))
+		override = _loan_request_states(doctype, docname, current_state)
+		if override is None:
+			override = PUT_BACK_STATE_OVERRIDES.get((doctype, current_state))
 		if override is not None:
 			return {"status": "success", "current_state": current_state, "states": override}
 
@@ -203,6 +216,9 @@ def set_put_back_workflow_state(doctype, docname, state, username, comment=None)
 				return {"status": "error", "message": f"'{state}' is not a valid state for this workflow"}
 
 		prev_state = frappe.db.get_value(doctype, docname, "workflow_state") or "Unknown"
+		loan_states = _loan_request_states(doctype, docname, prev_state)
+		if loan_states is not None and state not in loan_states:
+			return {"status": "error", "message": f"This Loan Request cannot be put back to '{state}'"}
 		session_user = frappe.session.user
 
 		# Every put back by anyone except Administrator is registered in Put Back

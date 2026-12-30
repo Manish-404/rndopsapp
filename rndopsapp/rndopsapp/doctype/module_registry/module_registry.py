@@ -75,6 +75,8 @@ SPECIFIC_APPROVER_MAP = {
 	"Project Registration": ("Pending Mentor Approval", "mentor_user_id"),
 	# UC Request comes back to the project's own PI to verify and print.
 	"UC Request": ("Pending PI Verification", "pi_webmail"),
+	# A Co-PI's loan waits for the PI of the project it is for.
+	"Loan Request": ("Pending PI Approval", "project_pi"),
 }
 
 # Cancellation Request stages that belong to ONE named person, not to everyone
@@ -485,6 +487,7 @@ def get_pending_task(page_name="pending-task"):
 							ref_doc.get("reimbursement_for_id")
 							or ref_doc.get("pi_id")
 							or ref_doc.get("pi_webmail")
+							or ref_doc.get("project_pi")
 							or ref_doc.get("pi")
 							or ref_doc.get("pi_email")
 							or ref_doc.get("pi_mentor_user")
@@ -687,6 +690,7 @@ def get_pending_application():
 		"Direct Purchase": ("dp_other_pi_id", "Pending Other PI", "applicant_name"),
 		# Back with the project's own PI to verify and print (SPECIFIC_APPROVER_MAP)
 		"UC Request": ("pi_webmail", "Pending PI Verification", "pi_name"),
+		"Loan Request": ("project_pi", "Pending PI Approval", "applicant_webmail"),
 	}
 
 	for dt, (pi_field, state, name_field) in other_pi_sources.items():
@@ -730,6 +734,9 @@ def get_pending_application():
 	if staff_owner_emails:
 		listed = {(r.get("doctype"), r.get("name")) for r in records}
 		for dt, (_pi_field, _state, name_field) in other_pi_sources.items():
+			if dt == "Loan Request":
+				# Only the project's PI decides, whoever the applicant reports to.
+				continue
 			try:
 				meta = frappe.get_meta(dt)
 				fields = ["name", "workflow_state", "modified", "owner", "docstatus", "creation"]

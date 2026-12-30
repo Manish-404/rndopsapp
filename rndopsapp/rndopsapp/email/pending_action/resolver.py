@@ -104,6 +104,9 @@ def _resolve_pi_approval(doc):
 
 		return _is_staff_pi_step(doc, state="Pending PI Approval")
 
+	if dt == "Loan Request":
+		return _clean(doc.get("project_pi"))
+
 	if dt == "Reimbursement":
 		sa = SPECIFIC_APPROVER_MAP.get(dt)
 		if sa and sa[0] == "Pending PI Approval":
