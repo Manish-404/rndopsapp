@@ -134,7 +134,7 @@ def read_file(source_system, rel_path, file_name):
 
 
 def parse_file(raw, file_name, rel_path, max_rows=MAX_ROWS):
-	"""Parse legacy workbook bytes into JSON sheets. Shared with `my_api.py`."""
+	"""Parse legacy workbook bytes into {sheets, sheet_count}. Shared with `my_api.py`."""
 	try:
 		max_rows = max(1, min(int(max_rows), MAX_ROWS))
 	except (TypeError, ValueError):
@@ -221,13 +221,13 @@ def get_legacy_file_data(docname, rel_path, max_rows=MAX_ROWS):
 	_check_project_permission(docname)
 	file_row = _resolve_file(docname, rel_path)
 	raw = _read(file_row)
-	sheets = parse_file(raw, file_row.file_name, rel_path, max_rows=max_rows)
+	workbook = parse_file(raw, file_row.file_name, rel_path, max_rows=max_rows)
 
 	return {
 		"file_name": file_row.file_name,
 		"source_system": file_row.source_system,
 		"size": len(raw),
-		"sheets": sheets,
+		**workbook,
 	}
 
 

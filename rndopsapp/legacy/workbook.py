@@ -3,6 +3,10 @@
 Practically all legacy files are BIFF `.xls`, which no browser can preview and
 openpyxl cannot open -- those go through xlrd. The handful of `.xlsx` files go
 through openpyxl. Both are already in the bench environment.
+
+The frontend adds these rows up into money totals, so nothing may go missing quietly:
+an Excel error is sent as "#ERR:<error>", a sheet says `truncated` when any non-blank
+cell was left out, and `sheet_count` shows when whole sheets were.
 """
 
 import datetime
@@ -12,6 +16,7 @@ from io import BytesIO
 MAX_SHEETS = 20
 MAX_ROWS = 500
 MAX_COLS = 40
+ERROR_PREFIX = "#ERR:"
 
 
 def _blank(row):
@@ -24,11 +29,23 @@ def _trim(rows):
 	return rows
 
 
-def _finish(rows, max_rows):
-	"""Trim trailing blanks, then report whether real content was cut off."""
-	rows = _trim(rows)
-	truncated = len(rows) > max_rows
-	return rows[:max_rows], truncated
+def _cut(full_rows, max_rows):
+	"""Cut a sheet to the limits and report whether any non-blank cell was left out."""
+	kept = []
+	truncated = False
+
+	for index, row in enumerate(full_rows):
+		if index < max_rows:
+			kept.append(row[:MAX_COLS])
+			dropped = row[MAX_COLS:]
+		else:
+			dropped = row
+		truncated = truncated or not _blank(dropped)
+		# Nothing further down can change the answer once something is known to be cut.
+		if truncated and index >= max_rows - 1:
+			break
+
+	return _trim(kept), truncated
 
 
 def _xls_value(cell, datemode):
@@ -37,7 +54,7 @@ def _xls_value(cell, datemode):
 	if cell.ctype == xlrd.XL_CELL_EMPTY or cell.ctype == xlrd.XL_CELL_BLANK:
 		return None
 	if cell.ctype == xlrd.XL_CELL_ERROR:
-		return None
+		return ERROR_PREFIX + xlrd.error_text_from_code.get(cell.value, "#UNKNOWN!")
 	if cell.ctype == xlrd.XL_CELL_BOOLEAN:
 		return bool(cell.value)
 	if cell.ctype == xlrd.XL_CELL_DATE:
@@ -60,21 +77,21 @@ def _parse_xls(raw, max_rows):
 	sheets = []
 
 	for sheet in book.sheets()[:MAX_SHEETS]:
-		col_count = min(sheet.ncols, MAX_COLS)
-		# sheet.nrows can report the full 65536-row grid on these files, so only
-		# ever touch max_rows + 1 rows and let _finish decide about truncation.
-		row_count = min(sheet.nrows, max_rows + 1)
-		rows = [
-			[_xls_value(cell, book.datemode) for cell in sheet.row(index)[:col_count]]
-			for index in range(row_count)
-		]
-		rows, truncated = _finish(rows, max_rows)
+		# A generator, because sheet.nrows can report the full 65536-row grid on these files.
+		full_rows = (
+			[_xls_value(cell, book.datemode) for cell in sheet.row(index)] for index in range(sheet.nrows)
+		)
+		rows, truncated = _cut(full_rows, max_rows)
 		sheets.append({"name": sheet.name, "rows": rows, "truncated": truncated})
 
-	return sheets
+	return sheets, book.nsheets
 
 
-def _xlsx_value(value):
+def _xlsx_value(cell):
+	value = cell.value
+	# Only the cell type tells a real error apart from text that merely reads "#REF!".
+	if cell.data_type == "e":
+		return ERROR_PREFIX + str(value)
 	if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
 		return value.isoformat(sep=" ") if isinstance(value, datetime.datetime) else value.isoformat()
 	return value
@@ -88,24 +105,28 @@ def _parse_xlsx(raw, max_rows):
 
 	try:
 		for sheet in book.worksheets[:MAX_SHEETS]:
-			rows = [
-				[_xlsx_value(value) for value in row]
-				for row in sheet.iter_rows(
-					max_row=max_rows + 1, max_col=MAX_COLS, values_only=True
-				)
-			]
-			rows, truncated = _finish(rows, max_rows)
+			# The size a file declares for a sheet can be smaller than its contents, and
+			# openpyxl would stop there. Read every cell that is actually stored.
+			sheet.reset_dimensions()
+			full_rows = ([_xlsx_value(cell) for cell in row] for row in sheet.iter_rows())
+			rows, truncated = _cut(full_rows, max_rows)
+			rows = [row + [None] * (MAX_COLS - len(row)) for row in rows]
 			sheets.append({"name": sheet.title, "rows": rows, "truncated": truncated})
+		sheet_count = len(book.worksheets)
 	finally:
 		book.close()
 
-	return sheets
+	return sheets, sheet_count
 
 
 def parse_workbook(raw, file_name, max_rows=MAX_ROWS):
-	"""Return [{name, rows, truncated}] for every sheet in the workbook."""
+	"""Return {sheets: [{name, rows, truncated, column_count}], sheet_count}.
+
+	`sheets` holds at most MAX_SHEETS; `sheet_count` counts every worksheet in the file.
+	"""
 	extension = os.path.splitext(file_name)[1].lower()
-	sheets = _parse_xls(raw, max_rows) if extension == ".xls" else _parse_xlsx(raw, max_rows)
+	parse = _parse_xls if extension == ".xls" else _parse_xlsx
+	sheets, sheet_count = parse(raw, max_rows)
 
 	# Pad every row to the widest one so the frontend can render a rectangular table.
 	for sheet in sheets:
@@ -113,4 +134,4 @@ def parse_workbook(raw, file_name, max_rows=MAX_ROWS):
 		sheet["rows"] = [row + [None] * (width - len(row)) for row in sheet["rows"]]
 		sheet["column_count"] = width
 
-	return sheets
+	return {"sheets": sheets, "sheet_count": sheet_count}

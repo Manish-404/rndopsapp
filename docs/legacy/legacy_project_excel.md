@@ -149,6 +149,21 @@ username or on one of those domains, so a `ravi@gmail.com` login never matches a
 `CACHE_PREFIX` whenever the payload shape or filtering changes, and call
 `clear_my_legacy_cache` after a fresh import.
 
+### What a parsed workbook contains
+
+`get_legacy_file_data` and `get_my_legacy_file_data` return `file_name`, `source_system`,
+`size`, `sheet_count` and `sheets` (`name`, `rows`, `truncated`, `column_count`), all built by
+[`workbook.py`](../../rndopsapp/legacy/workbook.py). The page adds these rows into money
+totals, so it has to know when something is missing:
+
+- An Excel error cell is the text `#ERR:` plus the error, e.g. `#ERR:#REF!`.
+- At most 500 rows and 40 columns of 20 worksheets are sent.
+- `truncated` is true when any non-blank cell of that sheet was left out by those limits.
+- `sheet_count` counts every worksheet in the file; above `len(sheets)` means some were not sent.
+  Chart and macro sheets are not counted.
+
+Parsed rows are not cached; only the `my_api` project listing is.
+
 ---
 
 ## 6. Running the import

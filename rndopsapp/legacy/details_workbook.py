@@ -52,6 +52,7 @@ from rndopsapp.legacy.importer import (
 	extract_code,
 	resolve_code,
 )
+from rndopsapp.legacy.workbook import ERROR_PREFIX
 
 FILE_NAME = "Legacy_Project_Details.xlsx"
 SHEET = "Project Details"
@@ -321,13 +322,15 @@ def _workbook_hints(source_system, files):
 	for entry in files[:2]:
 		try:
 			raw = read_file(source_system, entry["rel_path"], entry["file_name"])
-			sheets = parse_file(raw, entry["file_name"], entry["rel_path"], max_rows=14)
+			sheets = parse_file(raw, entry["file_name"], entry["rel_path"], max_rows=14)["sheets"]
 		except Exception:
 			continue
 
 		for sheet in sheets:
 			for row in sheet["rows"]:
 				cells = [str(cell).strip() for cell in row if cell not in (None, "")]
+				# An error cell is not text to take an agency or client name from.
+				cells = [text for text in cells if not text.startswith(ERROR_PREFIX)]
 				for position, text in enumerate(cells):
 					found = SANCTION_RE.search(text)
 					if found and not hints["fundingAgency"]:

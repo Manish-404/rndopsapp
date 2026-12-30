@@ -267,7 +267,7 @@ def get_my_legacy_file_data(source_system, rel_path, max_rows=MAX_ROWS):
 		"file_name": file_row["file_name"],
 		"source_system": source_system,
 		"size": len(raw),
-		"sheets": parse_file(raw, file_row["file_name"], rel_path, max_rows=max_rows),
+		**parse_file(raw, file_row["file_name"], rel_path, max_rows=max_rows),
 	}
 
 
